@@ -120,6 +120,8 @@ do not: each group's role and what it is coupled to.
   than other sessions' transcripts, e.g. `jq -c 'select(.event == "end" and
   .status != 0)'`. Field meanings: `live-game-run.bash`'s header and
   `recordStart`/`recordEnd`.
+* `NecroDancer.log` and `itj-game-history.jsonl` timestamps are UTC, while
+  the lock file, commits and `date` show local time.
 
 ## Architecture
 
