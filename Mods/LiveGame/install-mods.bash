@@ -18,7 +18,7 @@
 # Environment:
 #   ITJ_MODS_ROOT               override; default <git toplevel>/Mods
 #   COTN_LOCAL_MODS_DIR         the game's local mods directory
-#   ITJ_BUNDLE_NAME             bundle mod name (default: DevBundle)
+#   ITJ_BUNDLE_NAME             bundle mod name, set by live-game-run
 #   ITJ_BUNDLE_RELOAD_TRIGGER   optional "<mod>/<file>.lua" in the bundle to
 #                               prefix line 1 of with a print of the reload
 #                               token; the changed file forces a reload, and
@@ -41,7 +41,7 @@
 set -euo pipefail
 
 modsRoot="${ITJ_MODS_ROOT:-$(git rev-parse --show-toplevel)/Mods}"
-bundleName="${ITJ_BUNDLE_NAME:-DevBundle}"
+bundleName="$ITJ_BUNDLE_NAME"
 
 mods=("$@")
 

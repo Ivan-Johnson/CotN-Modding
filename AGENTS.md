@@ -49,6 +49,10 @@ than silently overriding it.
   with "the game did not load the installed mods"; turning `DevBundle` off
   and on in the game's mods menu recovers it. Restarting or toggling the game
   is the user's job; agents cannot reach it from the sandbox.
+* A bundled script that fails to load fails the run at once with "failed to
+  load", naming the source line. The game may sit on its error screen until
+  a good install loads, which clears it; fix the script and re-run, with no
+  restart.
 * Scripts act on the checkout they run in (`git rev-parse --show-toplevel`),
   never on the workspace's `ITJ_FLAKE_ROOT`, so a git worktree installs and
   tests its own mods.

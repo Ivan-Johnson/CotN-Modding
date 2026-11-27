@@ -196,8 +196,9 @@ $selection")
                 counts[$verdict]=$((counts[$verdict] + found))
         done
 
-        # live-game-run has already said why on stderr, including the restart
-        # instruction when the game stopped responding.
+        # live-game-run has already said why on stderr, such as the restart
+        # instruction when the game stopped responding, or the script that
+        # failed to load.
         if ((runStatus != 0)); then
                 echo "Test suite did not complete"
                 return 1

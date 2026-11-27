@@ -95,6 +95,25 @@ if grep -qF "lacks these harness commits" <<<"$stderr"; then
 	exit 1
 fi
 
+# A script that fails to load fails the run, and the message naming it
+# reaches the user.
+(
+	sleep 1
+	printf '%s\n' \
+		"[LocalGame] [error] Error loading script 'DevBundle.HelloWorld.bad':" \
+		"[LocalGame] [error] DevBundle/HelloWorld/bad.lua:1: probe" >>"$COTN_LOG"
+) &
+growerPid=$!
+status=0
+stderr=$(itj-impure-tests 2>&1 >/dev/null) || status=$?
+wait "$growerPid"
+
+if ((status != 1)) || ! grep -qF "failed to load DevBundle.HelloWorld.bad" <<<"$stderr"; then
+	echo "FAIL: a load error did not fail the run with its message (status $status); stderr was:" >&2
+	echo "$stderr" >&2
+	exit 1
+fi
+
 # A pass whose suite completes with 0 failures passes the run, even when the
 # log took longer than the stall limit in total, and its last line totals the
 # results.

@@ -24,17 +24,21 @@
 #                       create this file in the bundle, holding CONTENT (which
 #                       may span lines), so the mod sees it from its first load
 #
-# Without --until, it installs and returns. Exit status: 0 when the install
-# succeeded and LINE (if given) appeared, 1 when LINE timed out, 2 when the
-# game stopped responding, 3 when the call failed before waiting (bad usage,
-# a missing variable, log or lock directory, the lock busy, or a failed
-# install), and 4 when the game kept logging but did not load the new copy of
-# the reload file in time. Progress goes to stderr.
+# Without --until, it installs and returns, before the game loads anything.
+# With --until it also fails fast when a script in the bundle fails to load,
+# which can leave the game on its error screen until a good install loads.
+# Exit status: 0 when the install succeeded and LINE (if given) appeared, 1
+# when LINE timed out, 2 when the game stopped responding, 3 when the call
+# failed before waiting (bad usage, a missing variable, log or lock directory,
+# the lock busy, or a failed install), 4 when the game kept logging but did
+# not load the new copy of the reload file in time, and 5 when a bundled
+# script failed to load. Progress goes to stderr.
 #
 # Environment:
 #   COTN_LOG                       the game's NecroDancer.log
 #   COTN_LOCAL_MODS_DIR            the game's local mods directory
 #   ITJ_MODS_ROOT                  default <git toplevel>/Mods
+#   ITJ_BUNDLE_NAME                the bundle mod's name (default DevBundle)
 #   ITJ_GAME_LOCK_FILE             default itj-game.lock in the game's mods dir
 #   ITJ_GAME_LOCK_TIMEOUT_SECONDS  wait for another caller's lock (default
 #                                  the default --timeout, not this call's, so
@@ -66,6 +70,7 @@ defaultTimeout=${ITJ_GAME_TIMEOUT_SECONDS:-900}
 timeoutSeconds=$defaultTimeout
 stallSeconds=${ITJ_GAME_STALL_SECONDS:-120}
 reloadSeconds=${ITJ_GAME_RELOAD_SECONDS:-30}
+bundleName=${ITJ_BUNDLE_NAME:-DevBundle}
 reload=""
 extraFile=""
 extraContent=""
@@ -162,6 +167,7 @@ baseline=$(wc -l <"$COTN_LOG")
 
 # install-mods's stdout would mix into the log lines this prints.
 reloadToken="$(date +%s%N)-$$"
+export ITJ_BUNDLE_NAME=$bundleName
 export ITJ_BUNDLE_RELOAD_TRIGGER=$reload
 export ITJ_BUNDLE_RELOAD_TOKEN=$reloadToken
 export ITJ_BUNDLE_EXTRA_FILE=$extraFile
@@ -174,18 +180,42 @@ if [[ -z $untilLine ]]; then
 	exit 0
 fi
 
+# Only this call installs while it holds the lock, so a load error after the
+# baseline comes from this call's bundle. Other mods' load errors, and errors
+# a bundled script raises after it loaded, do not match.
+loadError="Error loading script '$bundleName."
+
+# newLinesMatching PATTERN...: prints the log lines this call added that
+# contain any PATTERN. grep reads all its input rather than quitting at the
+# first match (no -q), so tail never dies of SIGPIPE, which pipefail would
+# turn into a miss.
+newLinesMatching() {
+	local pattern patterns=()
+	for pattern in "$@"; do
+		patterns+=(-e "$pattern")
+	done
+	tail -n "+$((baseline + 1))" "$COTN_LOG" | grep -F "${patterns[@]}" || true
+}
+
 # waitForLine LINE TIMEOUT: polls the log lines after the baseline for LINE,
-# rather than sleeping a guessed time. Returns 1 after TIMEOUT seconds and 2
-# once the log has gained no bytes for stallSeconds. grep reads all its input
-# rather than quitting at the first match (no -q), so tail never dies of
-# SIGPIPE, which pipefail would turn into a miss.
+# rather than sleeping a guessed time. Returns 5 once a bundled script fails
+# to load, 1 after TIMEOUT seconds and 2 once the log has gained no bytes for
+# stallSeconds. A script that fails to load before the reload file runs
+# leaves no token, so the reload wait watches for load errors too.
 waitForLine() {
 	local line=$1 timeout=$2
-	local start now lastSize size lastChange
+	local start now lastSize size lastChange matches
 	start=$(date +%s)
 	lastChange=$start
 	lastSize=$(stat -c %s "$COTN_LOG")
-	while ! tail -n "+$((baseline + 1))" "$COTN_LOG" | grep -F "$line" >/dev/null; do
+	while true; do
+		matches=$(newLinesMatching "$line" "$loadError")
+		if [[ $matches == *"$loadError"* ]]; then
+			return 5
+		fi
+		if [[ -n $matches ]]; then
+			return 0
+		fi
 		sleep 0.1
 		now=$(date +%s)
 		size=$(stat -c %s "$COTN_LOG")
@@ -211,11 +241,33 @@ waitStatus=0
 waitForLine "[install-mods] loaded $reloadToken" "$reloadSeconds" || waitStatus=$?
 if ((waitStatus == 1)); then
 	waitStatus=4
-	echo "live-game-run: the game did not load the installed mods within ${reloadSeconds}s: $reload never printed its reload token. The game has likely stopped noticing changes to ${ITJ_BUNDLE_NAME:-DevBundle}; turn ${ITJ_BUNDLE_NAME:-DevBundle} off and on in the game's mods menu, or restart the game, and re-run." >&2
+	echo "live-game-run: the game did not load the installed mods within ${reloadSeconds}s: $reload never printed its reload token. The game has likely stopped noticing changes to $bundleName; turn $bundleName off and on in the game's mods menu, or restart the game, and re-run." >&2
 elif ((waitStatus == 0)); then
 	waitForLine "$untilLine" "$timeoutSeconds" || waitStatus=$?
 fi
-if ((waitStatus == 1)); then
+# A script that fails to load without stopping the game lets the suite
+# finish without its tests.
+if ((waitStatus == 0)) && [[ -n $(newLinesMatching "$loadError") ]]; then
+	waitStatus=5
+fi
+if ((waitStatus == 5)); then
+	# Let the error's traceback land in the log.
+	sleep 1
+	script=$(newLinesMatching "$loadError" | head -n 1 | sed "s/.*Error loading script '\([^']*\)'.*/\1/")
+	# The bundle keeps each source line's number, so the cause names the
+	# source file and line.
+	causePrefix="[LocalGame] [error] $bundleName/"
+	cause=$(newLinesMatching "$causePrefix" | head -n 1)
+	if [[ -n $cause ]]; then
+		from=$causePrefix
+		cause="Mods/${cause#*"$causePrefix"}"
+	else
+		from=$loadError
+		cause="the game logged no message"
+	fi
+	echo "live-game-run: the game failed to load $script: $cause. Fix it and re-run; a good install clears the game's error screen. Log lines from the error:" >&2
+	tail -n "+$((baseline + 1))" "$COTN_LOG" | grep -F -A 29 -m 1 "$from" >&2 || true
+elif ((waitStatus == 1)); then
 	echo "live-game-run: timed out after ${timeoutSeconds}s waiting for '$untilLine'" >&2
 elif ((waitStatus == 2)); then
 	echo "live-game-run: game not responding (no new NecroDancer.log line for ${stallSeconds}s); restart the game and re-run. Last log lines:" >&2
@@ -226,7 +278,7 @@ fi
 # Lua file that has not printed this call's token, and each stamped line with
 # an older token that the log gained since the install.
 reportStamps() {
-	local bundleDir=${COTN_LOCAL_MODS_DIR%/}/${ITJ_BUNDLE_NAME:-DevBundle}
+	local bundleDir=${COTN_LOCAL_MODS_DIR%/}/$bundleName
 	local stamps file stale total=0 missing=()
 	stamps=$(tail -n "+$((baseline + 1))" "$COTN_LOG" | grep -oE '\[install-mods\] loaded [^ "]+ [^ "]+' || true)
 	shopt -s globstar nullglob
@@ -248,7 +300,7 @@ reportStamps() {
 	fi
 }
 
-if [[ ${ITJ_BUNDLE_STAMP_ALL:-} == 1 ]] && ((waitStatus != 4)); then
+if [[ ${ITJ_BUNDLE_STAMP_ALL:-} == 1 ]] && ((waitStatus != 4 && waitStatus != 5)); then
 	reportStamps
 fi
 

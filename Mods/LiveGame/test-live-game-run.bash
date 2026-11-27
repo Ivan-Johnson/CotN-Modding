@@ -327,4 +327,90 @@ if ! grep -qxF "  111-1 Beta/Beta.lua" <<<"$stderr"; then
 fi
 rm -r "$ITJ_MODS_ROOT/Alpha/Sub"
 
+# The game's lines for a script that fails to load, in its format: the error
+# names the bundle's path, whose line numbers are the source's.
+loadErrorLines=(
+	"[2026-11-26 19:16:02.101] [LocalGame] [error] Error loading script 'DevBundle.Alpha.bad':"
+	"[2026-11-26 19:16:02.101] [LocalGame] [error] DevBundle/Alpha/bad.lua:34: Invalid event handler name 'Alpha-1000'"
+	"[2026-11-26 19:16:02.101] [LocalGame] [error] stack traceback:"
+	"[2026-11-26 19:16:02.101] [LocalGame] [error]   scripts/necro/event/Event.lua:69: in function 'add'"
+)
+
+# Appends $2... to the log at once, after a $1-second delay, in the
+# background; sets growerPid.
+growAtOnce() {
+	local delay=$1
+	shift
+	(
+		sleep "$delay"
+		printf '%s\n' "$@" >>"$COTN_LOG"
+	) &
+	growerPid=$!
+}
+
+# A script that fails to load fails the call at once with exit 5, names the
+# script and the source line, and frees the lock.
+growAtOnce 1 "${loadErrorLines[@]}"
+start=$(date +%s)
+status=0
+stderr=$(live-game-run --until "never" --stall 30 Alpha 2>&1 >/dev/null) || status=$?
+elapsed=$(($(date +%s) - start))
+wait "$growerPid"
+if ((status != 5)); then
+	fail "a load error did not exit 5 (status $status); stderr was:" "$stderr"
+fi
+if ((elapsed > 6)); then
+	fail "a load error took ${elapsed}s to fail"
+fi
+if ! grep -qF "failed to load DevBundle.Alpha.bad: Mods/Alpha/bad.lua:34: Invalid event handler name" <<<"$stderr"; then
+	fail "a load error did not name the script and its source line; stderr was:" "$stderr"
+fi
+if ! grep -qF "Event.lua:69" <<<"$stderr"; then
+	fail "a load error did not print its traceback; stderr was:" "$stderr"
+fi
+if ! flock --nonblock "$lockFile" true; then
+	fail "the lock was still held after the load error"
+fi
+
+# A load error that stops the reload file printing its token fails the
+# reload wait with exit 5 too, rather than after the reload timeout.
+touch "$frozen"
+growAtOnce 1 "${loadErrorLines[@]}"
+start=$(date +%s)
+status=0
+stderr=$(live-game-run --until "never" --stall 30 Alpha 2>&1 >/dev/null) || status=$?
+elapsed=$(($(date +%s) - start))
+wait "$growerPid"
+rm "$frozen"
+if ((status != 5)) || ((elapsed > 6)); then
+	fail "a load error before the reload token did not exit 5 at once (status $status, ${elapsed}s); stderr was:" "$stderr"
+fi
+
+# A load error before the line still fails a wait that found the line, in
+# either order of the game's two error lines.
+growAtOnce 1 "${loadErrorLines[1]}" "${loadErrorLines[0]}" "the end line"
+status=0
+stderr=$(live-game-run --until "end line" --stall 30 Alpha 2>&1 >/dev/null) || status=$?
+wait "$growerPid"
+if ((status != 5)); then
+	fail "a load error before the line did not exit 5 (status $status); stderr was:" "$stderr"
+fi
+if ! grep -qF "failed to load DevBundle.Alpha.bad: Mods/Alpha/bad.lua:34" <<<"$stderr"; then
+	fail "a load error before the line was not named; stderr was:" "$stderr"
+fi
+
+# Another mod's load error, an error that is no load error, and a load error
+# logged before the call started leave the call alone.
+printf '%s\n' "${loadErrorLines[@]}" >>"$COTN_LOG"
+growAtOnce 1 \
+	"[2026-11-26 19:16:02.101] [LocalGame] [error] Error loading script 'Amplified.x':" \
+	"[2026-11-26 22:08:39.980] [GameSession] [error] Failed to generate level 1 for mode 'SingleZone'" \
+	"the end line"
+status=0
+stderr=$(live-game-run --until "end line" --stall 30 Alpha 2>&1 >/dev/null) || status=$?
+wait "$growerPid"
+if ((status != 0)); then
+	fail "an unrelated or old error failed the call (status $status); stderr was:" "$stderr"
+fi
+
 echo "live-game-run test passed"
