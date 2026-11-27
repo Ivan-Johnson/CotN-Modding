@@ -9,6 +9,12 @@
 -- built by concatenation, is a violation, because rewriting it could change
 -- something that isn't a module name.
 --
+-- An event handler name passed as a literal, `event.<x>.add("<name>", ...)`,
+-- must be letters and digits starting with a letter. The game's `Event.add`
+-- raises "Invalid event handler name" for any name with another character
+-- (`_`, `-`, `.`, a space), which stops the whole script loading. It accepts
+-- a leading digit and the empty string, which this rule rejects anyway.
+--
 -- Usage (needs lua-cjson):
 --   luajit bundle-layout.lua check MODS_DIR
 --   luajit bundle-layout.lua check-install MODS_DIR MOD...
@@ -116,6 +122,42 @@ function M.scan(source, mods)
 	return rewritable, violations
 end
 
+-- Finds the literal event handler names in `source` that the game rejects or
+-- that are not letters and digits starting with a letter. Returns a list of
+-- `{line, text}`. A name given as `nil`, a variable or an expression is
+-- skipped: the docs allow `nil`, and a computed name cannot be checked here.
+function M.scanHandlerNames(source)
+	local violations = {}
+	local tokens = tokenize(source)
+	local pattern = {
+		{ "name", "event" },
+		{ "symbol", "." },
+		{ "name" },
+		{ "symbol", "." },
+		{ "name", "add" },
+		{ "symbol", "(" },
+		{ "string" },
+	}
+	for index = 1, #tokens - #pattern + 1 do
+		local matches = true
+		for offset, want in ipairs(pattern) do
+			local token = tokens[index + offset - 1]
+			if token.kind ~= want[1] or (want[2] and token.text ~= want[2]) then
+				matches = false
+				break
+			end
+		end
+		if matches then
+			local token = tokens[index + #pattern - 1]
+			local text = source:sub(token.from, token.to)
+			if not text:match("^%a%w*$") then
+				violations[#violations + 1] = { line = token.line, text = text }
+			end
+		end
+	end
+	return violations
+end
+
 -- Returns `source` with `prefix` inserted at each of `offsets` (ascending).
 function M.insertAt(source, offsets, prefix)
 	local parts, last = {}, 1
@@ -194,6 +236,18 @@ local function reportViolations(path, violations, errors)
 	end
 end
 
+local function reportHandlerNames(path, violations, errors)
+	for _, violation in ipairs(violations) do
+		errors[#errors + 1] = string.format(
+			'%s:%d: event handler name "%s" is not letters and digits starting with a letter;'
+				.. " the game rejects it and the script fails to load",
+			path,
+			violation.line,
+			violation.text
+		)
+	end
+end
+
 -- install-mods gives the bundle the `synchronyVersion` of the mods it holds,
 -- so each of `mods` must declare one, and all the same. Appends to `errors`.
 local function checkSynchronyVersion(modsDir, mods, errors)
@@ -234,8 +288,10 @@ function M.check(modsDir)
 			end
 		end
 		for _, path in ipairs(luaFilesUnder(modsDir .. "/" .. mod)) do
-			local _, violations = M.scan(readFile(path), mods)
+			local source = readFile(path)
+			local _, violations = M.scan(source, mods)
 			reportViolations(path, violations, errors)
+			reportHandlerNames(path, M.scanHandlerNames(source), errors)
 		end
 	end
 	return errors
@@ -243,8 +299,9 @@ end
 
 -- A bundled mod can only find mods bundled with it, so each of `installing`
 -- must not depend on a mod of `modsDir` that isn't also being installed. The
--- installed mods must also agree on `synchronyVersion`: the source tree can
--- hold edits the `mods-layout` check has not seen.
+-- installed mods must also agree on `synchronyVersion` and use valid event
+-- handler names, as the `mods-layout` check requires: the source tree can
+-- hold edits that check has not seen.
 function M.checkInstall(modsDir, installing)
 	local errors = {}
 	checkSynchronyVersion(modsDir, installing, errors)
@@ -261,6 +318,9 @@ function M.checkInstall(modsDir, installing)
 				errors[#errors + 1] =
 					string.format("%s depends on %s, which is not being installed", mod, dependency)
 			end
+		end
+		for _, path in ipairs(luaFilesUnder(modsDir .. "/" .. mod)) do
+			reportHandlerNames(path, M.scanHandlerNames(readFile(path)), errors)
 		end
 	end
 	return errors

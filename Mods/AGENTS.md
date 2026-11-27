@@ -30,7 +30,8 @@ do not: each group's role and what it is coupled to.
     install, and waits for a log line.
   * `install-mods.bash` and `bundle-layout.lua`: the dev install into one
     bundle mod (ADR 0004), internal to `live-game-run`. `bundle-layout.lua`
-    also runs the `mods-layout` check.
+    also runs the `mods-layout` check, and checks the installing mods again
+    before each install, for edits the flake check has not seen.
   * `itj-impure-tests.bash`: the live test run. It is coupled to
     `TestFramework/api.lua` both ways: it parses the result and completion
     lines `api.lua` prints, and has `live-game-run` write the
@@ -113,8 +114,11 @@ do not: each group's role and what it is coupled to.
   is enabled once by hand in the game's Mods menu.
 * Write a require of a mod's own modules as `require "<Mod>.<path>"` or
   `pcall(require, "<Mod>.<path>")`, so the install-time rewrite finds it; any
-  other string naming a mod's modules fails the `mods-layout` check. The
-  rules live in `LiveGame/bundle-layout.lua`; its fixture test is
+  other string naming a mod's modules fails the `mods-layout` check.
+* Name an event handler with letters and digits, starting with a letter:
+  the game rejects a name with `_`, `-` or `.`, and the script then fails to
+  load. The `mods-layout` check rejects such a literal name.
+* These rules live in `LiveGame/bundle-layout.lua`; its fixture test is
   `test-bundle-layout.lua`.
 
 ## Read when needed

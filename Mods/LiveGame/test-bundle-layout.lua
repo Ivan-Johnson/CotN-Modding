@@ -51,6 +51,33 @@ end
 local _, violations = BundleLayout.scan('-- a\n--[[ b\nc ]]\nlocal x = 1\ny = "Alpha.z"', { "Alpha" })
 expect("violation line", violations[1] and violations[1].line, 5)
 
+local function handlerNames(source)
+	local found = {}
+	for _, violation in ipairs(BundleLayout.scanHandlerNames(source)) do
+		found[#found + 1] = violation.text
+	end
+	return table.concat(found, ",")
+end
+
+local handlerNameCases = {
+	['event.tick.add("Abc1", {}, f)'] = "",
+	["event.tick.add(nil, {}, f)"] = "",
+	["event.tick.add(name, {}, f)"] = "",
+	['event.tick.add("A-1000", {}, f)'] = "A-1000",
+	['event.tick.add("a_b", {}, f)'] = "a_b",
+	['event.tick.add("a.b", {}, f)'] = "a.b",
+	["event.levelLoad.add('a b', {}, f)"] = "a b",
+	["event.tick.add([[a-b]], {}, f)"] = "a-b",
+	['event.tick.add("1ab", {}, f)'] = "1ab",
+	['-- event.tick.add("a-b", {}, f)'] = "",
+	['x = "a-b"'] = "",
+}
+for source, expected in pairs(handlerNameCases) do
+	expect("handler name " .. source, handlerNames(source), expected)
+end
+local handlerViolations = BundleLayout.scanHandlerNames('local x = 1\n\nevent.tick.add(\n\t"a-b",\n\t{},\n\tf\n)')
+expect("handler name violation line", handlerViolations[1] and handlerViolations[1].line, 4)
+
 -- The filesystem side, on a throwaway mods directory.
 local tmp = io.popen("mktemp -d"):read("*l")
 local function write(path, content)
@@ -71,6 +98,10 @@ write("Beta/x.lua", 'x = "Beta.x"')
 
 local errors = BundleLayout.check(tmp)
 expect("check finds the namespace, the stray string, Gamma's version and Delta's missing one", #errors, 4)
+write("Gamma/bad.lua", 'event.tick.add("Gamma-1", {}, function() end)')
+expect("check also finds a bad handler name", #BundleLayout.check(tmp), 5)
+expect("checkInstall refuses a bad handler name", #BundleLayout.checkInstall(tmp, { "Gamma" }), 1)
+os.remove(tmp .. "/Gamma/bad.lua")
 expect("checkInstall refuses a missing Mods/ dependency", #BundleLayout.checkInstall(tmp, { "Alpha" }), 1)
 expect("checkInstall ignores dependencies outside Mods/", #BundleLayout.checkInstall(tmp, { "Alpha", "Beta" }), 0)
 expect(
@@ -112,6 +143,13 @@ expect(
 expect("cli rewrite fails on an unsafe tree", succeeds("bundle-layout rewrite " .. tmp .. " Bundle Alpha Beta"), false)
 expect("cli rewrite leaves an unsafe tree untouched", read("Alpha/a.lua"), 'require "Beta.x"')
 expect("cli rejects bad usage", succeeds("bundle-layout bogus"), false)
+write("Gamma/bad.lua", 'event.tick.add("Gamma-1", {}, function() end)')
+expect(
+	"cli check-install fails on a bad handler name",
+	succeeds("bundle-layout check-install " .. tmp .. " Gamma"),
+	false
+)
+os.remove(tmp .. "/Gamma/bad.lua")
 
 write("Beta/x.lua", 'require "Alpha.y"')
 expect("cli rewrite succeeds on a safe tree", succeeds("bundle-layout rewrite " .. tmp .. " Bundle Alpha Beta"), true)
