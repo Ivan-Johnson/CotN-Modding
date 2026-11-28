@@ -72,11 +72,7 @@
                 in
                 {
                         devShells.${system}.default = pkgs.mkShell {
-                                inputsFrom = [
-                                        dev-tools.devShells.${system}.default
-                                        dev-tools.devShells.${system}.github-cli
-                                ]
-                                ++ merged.devShellList;
+                                inputsFrom = [ dev-tools.devShells.${system}.default ] ++ merged.devShellList;
                                 shellHook = ''
                                         export ITJ_GIT_PREPUSH_ENABLE_NIX_CHECKS=
                                 '';
