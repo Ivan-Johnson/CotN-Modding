@@ -40,8 +40,9 @@ A wiki of linked pages about the game's things, for Cadence.
 * [damage.md](./damage.md): what a hit costs, what armor and invincibility
   stop, and how much your hits deal.
 * [bombs.md](./bombs.md), [digging.md](./digging.md),
-  [traps.md](./traps.md), [shrines.md](./shrines.md): the level's tools and
-  hazards.
+  [traps.md](./traps.md): the level's tools and hazards.
+* [shrines.md](./shrines.md): what all shrines share, with a page per
+  shrine.
 * [weapons.md](./weapons.md), [action-items.md](./action-items.md),
   [chests-and-loot.md](./chests-and-loot.md): what the player can pick up and
   use.

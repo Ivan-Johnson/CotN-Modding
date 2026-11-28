@@ -27,8 +27,8 @@ where it can appear: [secret-shops.md](./secret-shops.md). Applies to Cadence.
   fights back.
 * A bomb kills him. A bomb's blast covers the 3 by 3 around it
   ([bombs.md](./bombs.md#the-blast)), so one dropped between him and the
-  shrines also destroys the shrines ([shrines.md](./shrines.md#bombs)); drop
-  it beside him instead.
+  shrines also destroys the shrines
+  ([bombs.md](./bombs.md#what-it-destroys)); drop it beside him instead.
 * His death starts a fight: three dragons (`Dragon`, `Dragon2` and `Dragon3`)
   appear in the room.
 * From then on the shrines are free, even while the dragons live. You still

@@ -7,20 +7,13 @@ if not ok then
 end
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence in no-beat mode on an open floor, from (0,0), with
--- a shrine spawned by hand, by default at (1,0) so "right" walks into it.
--- "up" is toward negative y, so the row below a shrine at (1,0) is y = 1.
--- Rewards are random, so the tests check their kind and place, not the item.
+-- Each scene plays in no-beat mode on an open floor, from (0,0), with a shrine
+-- spawned at (1,0) so "right" walks into it. "up" is toward negative y, so the
+-- row below the shrine is y = 1.
 
 local player = fixtures.player
-local health = fixtures.health
-local carried = fixtures.carried
-local carries = fixtures.carries
-local slotItem = fixtures.slotItem
-local grant = fixtures.grant
 local itemsAt = fixtures.itemsAt
 local itemsNear = fixtures.itemsNear
-local assertRowBelow = fixtures.assertRowBelow
 
 -- The shrines that level generation can place, with their hint text.
 local HINTS = {
@@ -41,38 +34,13 @@ local HINTS = {
 	Sync_ShrineOfFire = "Hit me with fire",
 }
 
--- Registers a scene with a shrine of type spec.shrine at (spec.sx, spec.sy),
--- default (1,0); spec.setup(shrine) may change the scene, and every check
--- gets the shrine.
-local function shrineScene(name, spec)
-	fixtures.scene({
-		name = name,
-		radius = 8,
-		setup = function()
-			assert(player().name == "Cadence", "expected to play Cadence, got " .. player().name)
-			local shrine = fixtures.spawn(spec.shrine, spec.sx or 1, spec.sy or 0)
-			if spec.setup then
-				spec.setup(shrine)
-			end
-			return shrine
-		end,
-		actions = spec.actions,
-		checks = spec.checks,
-	})
-end
-
--- What a shrine use can change, to show that a second use did nothing.
-local function snapshot()
-	local entity = player()
-	return string.format(
-		"%d/%d %d %s %s",
-		health(),
-		entity.health.maxHealth,
-		entity.goldCounter.amount,
-		carried(),
-		table.concat(itemsNear(3), ",")
-	)
-end
+-- The shrines that a bump does not use.
+local NOT_BUMPED = {
+	ShrineOfPain = true,
+	ShrineOfSacrifice = true,
+	Sync_ShrineOfFeast = true,
+	Sync_ShrineOfFire = true,
+}
 
 -- A single-player level can hold the shrines in HINTS: all of them in an
 -- all-zones run, all but the Shrine of Rhythm in a single-zone run. The two
@@ -103,21 +71,28 @@ testsApi.registerTest({
 	end,
 })
 
--- The shrines that a bump does not use.
-local NOT_BUMPED = {
-	ShrineOfPain = true,
-	ShrineOfSacrifice = true,
-	Sync_ShrineOfFeast = true,
-	Sync_ShrineOfFire = true,
-}
+-- What a shrine use can change, to show that a second use did nothing.
+local function snapshot()
+	local entity = player()
+	return string.format(
+		"%d/%d %d %s %s",
+		fixtures.health(),
+		entity.health.maxHealth,
+		entity.goldCounter.amount,
+		fixtures.carried(),
+		table.concat(itemsNear(3), ",")
+	)
+end
 
 -- A walk-in shrine is solid and works on the first bump; a second bump does
--- nothing, except at the Shrine of Chance, which never runs out.
+-- nothing, except at the Shrine of Chance, which its own page covers.
 for typeName in pairs(HINTS) do
 	if not NOT_BUMPED[typeName] and typeName ~= "ShrineOfChance" then
 		local before
-		shrineScene("shrineWalkInOnce" .. typeName, {
-			shrine = typeName,
+		fixtures.scene({
+			name = "shrineWalkInOnce" .. typeName,
+			radius = 8,
+			spawn = { typeName, 1, 0 },
 			actions = { "right", "right" },
 			checks = {
 				[1] = function(shrine)
@@ -133,28 +108,12 @@ for typeName in pairs(HINTS) do
 	end
 end
 
--- Taking one item of the row below makes the other two vanish; a shovel taken
--- from Space swaps with the carried one.
-for _, shrineType in ipairs({ "ShrineOfBoss", "ShrineOfRisk", "ShrineOfSpace" }) do
-	shrineScene("shrineRowIsOneChoice" .. shrineType, {
-		shrine = shrineType,
-		actions = { "right", "down" },
-		checks = {
-			[2] = function()
-				assert(#itemsAt(1, 1) == 0 and #itemsAt(2, 1) == 0, "the other two vanish")
-				if shrineType == "ShrineOfSpace" then
-					assert(slotItem("shovel") ~= "ShovelBasic", "took a shovel from the row")
-					assert(itemsAt(0, 1)[1] == "ShovelBasic", "the old shovel is left on that tile")
-				end
-			end,
-		},
-	})
-end
-
 -- The others ignore a bump.
-for shrineType in pairs(NOT_BUMPED) do
-	shrineScene("shrineBumpDoesNotUse" .. shrineType, {
-		shrine = shrineType,
+for typeName in pairs(NOT_BUMPED) do
+	fixtures.scene({
+		name = "shrineBumpDoesNotUse" .. typeName,
+		radius = 8,
+		spawn = { typeName, 1, 0 },
 		actions = { "right" },
 		checks = {
 			[1] = function(shrine)
@@ -165,170 +124,20 @@ for shrineType in pairs(NOT_BUMPED) do
 	})
 end
 
--- Sacrifice: five kills on a tile orthogonally beside it, then three items below.
-local sacrificeChecks = {}
-for kill = 1, 5 do
-	sacrificeChecks[kill] = function(shrine)
-		assert(shrine.shrine.active == (kill == 5), "active only after the fifth kill, not kill " .. kill)
-		if kill < 5 then
-			fixtures.spawn("Slime", 1, 0)
-		else
-			assertRowBelow(2, 0, "sacrifice")
-		end
-	end
-end
-shrineScene("shrineSacrificeFiveKills", {
-	shrine = "ShrineOfSacrifice",
-	sx = 2,
-	setup = function()
-		fixtures.spawn("Slime", 1, 0)
-	end,
-	actions = fixtures.repeated("right", 5),
-	checks = sacrificeChecks,
-})
--- A kill on a diagonal or two tiles away does not count.
-for _, at in ipairs({ { 2, 1, "Diagonal" }, { 3, 0, "TwoAway" } }) do
-	shrineScene("shrineSacrificeIgnoresKill" .. at[3], {
-		shrine = "ShrineOfSacrifice",
-		sx = at[1],
-		sy = at[2],
-		setup = function()
-			fixtures.spawn("Slime", 1, 0)
-		end,
-		actions = { "right" },
+-- Taking one item of the row below makes the other two vanish; a shovel taken
+-- from Space swaps with the carried one.
+for _, typeName in ipairs({ "ShrineOfBoss", "ShrineOfRisk", "ShrineOfSpace" }) do
+	fixtures.scene({
+		name = "shrineRowIsOneChoice" .. typeName,
+		radius = 8,
+		spawn = { typeName, 1, 0 },
+		actions = { "right", "down" },
 		checks = {
-			[1] = function(shrine)
-				assert(#itemsAt(1, 0) > 0, "the slime died and dropped gold")
-				assert(shrine.shrineActivateOnDeath.remainingActivations == 5, "the kill did not count")
-			end,
-		},
-	})
-end
-
--- Pain: each hit taken orthogonally beside it drops an item beside the player,
--- five times, whatever the damage.
-for _, enemy in ipairs({ "Skeleton", "Skeleton2" }) do
-	shrineScene("shrinePainFiveHits" .. enemy, {
-		shrine = "ShrineOfPain",
-		sx = 0,
-		sy = -1,
-		setup = function()
-			player().health.maxHealth = 60
-			player().health.health = 60
-			fixtures.spawn(enemy, 1, 0)
-		end,
-		actions = fixtures.repeated("idle", 14),
-		checks = {
-			[14] = function(shrine)
-				assert(shrine.shrine.active, "active after five hits")
-				assert(health() <= 60 - 6, "took six or more hits")
-				local drops = itemsNear(1)
-				assert(#drops == 5, "five items beside the player: " .. table.concat(drops, ","))
-			end,
-		},
-	})
-end
-shrineScene("shrinePainIgnoresDiagonal", {
-	shrine = "ShrineOfPain",
-	sx = 1,
-	sy = -1,
-	setup = function()
-		fixtures.spawn("Skeleton", 1, 0)
-	end,
-	actions = fixtures.repeated("idle", 6),
-	checks = {
-		[6] = function(shrine)
-			assert(health() < 12, "the skeleton hit")
-			assert(shrine.shrineActivateOnHit.remainingActivations == 5 and #itemsNear(2) == 0, "no hit counted")
-		end,
-	},
-})
--- Taking one Pain item leaves the others.
-shrineScene("shrinePainDropsAreAllYours", {
-	shrine = "ShrineOfPain",
-	sx = 0,
-	sy = -1,
-	setup = function(shrine)
-		shrine.shrineActivateOnHit.remainingActivations = 2
-		player().health.maxHealth = 40
-		player().health.health = 40
-		fixtures.spawn("Skeleton", 1, 0)
-	end,
-	actions = { "idle", "idle", "idle", "idle", "idle", "down", "left", "up" },
-	checks = {
-		[5] = function()
-			assert(#itemsNear(1) == 2, "two hits, two items")
-		end,
-		[8] = function()
-			local left = itemsNear(1)
-			assert(#left == 1 and left[1]:find("^WeaponDagger@"), "took both; left: " .. table.concat(left, ","))
-		end,
-	},
-})
-
--- Feast: eating at full health right beside it drops an item below it;
--- eating while hurt, or three tiles away, does not.
-for _, case in ipairs({ { "Full", 1, 12, true }, { "Hurt", 1, 4, false }, { "Far", 3, 12, false } }) do
-	local name, sx, startHealth, activates = case[1], case[2], case[3], case[4]
-	shrineScene("shrineFeast" .. name, {
-		shrine = "Sync_ShrineOfFeast",
-		sx = sx,
-		setup = function()
-			player().health.health = startHealth
-			grant({ "Food1" })
-		end,
-		actions = { "item1" },
-		checks = {
-			[1] = function(shrine)
-				assert(not carries("Food1"), "the food was eaten")
-				assert(shrine.shrine.active == activates, "activated: " .. tostring(shrine.shrine.active))
-				assert((#itemsAt(sx, 1) == 1) == activates, "an item below only when activated")
-			end,
-		},
-	})
-end
-
--- Fire: a fireball or a bomb blast activates it, and three items appear below.
-shrineScene("shrineFireFireball", {
-	shrine = "Sync_ShrineOfFire",
-	sx = 3,
-	setup = function()
-		grant({ "SpellFireball" })
-	end,
-	actions = { "spell1" },
-	checks = {
-		[1] = function(shrine)
-			assert(shrine.shrine.active, "a fireball activates it")
-			assertRowBelow(3, 0, "fire")
-		end,
-	},
-})
-shrineScene("shrineFireBomb", {
-	shrine = "Sync_ShrineOfFire",
-	actions = { "bomb", "left", "left", "idle" },
-	checks = {
-		[4] = function()
-			assertRowBelow(1, 0, "fire")
-		end,
-	},
-})
-
--- A bomb destroys any shrine. Each leaves one item on its tile and none
--- below, except Fire, which leaves its tile empty and one item on each tile
--- of the row below.
-for typeName in pairs(HINTS) do
-	local fire = typeName == "Sync_ShrineOfFire"
-	shrineScene("shrineBombed" .. typeName, {
-		shrine = typeName,
-		actions = { "bomb", "left", "left", "idle" },
-		checks = {
-			[4] = function(shrine)
-				assert(not Entities.entityExists(shrine.id), typeName .. " survived the blast")
-				local own = #itemsAt(1, 0)
-				assert(own == (fire and 0 or 1), typeName .. ": items on its tile: " .. own)
-				for x = 0, 2 do
-					local below = #itemsAt(x, 1)
-					assert(below == (fire and 1 or 0), string.format("%s: %d items at (%d,1)", typeName, below, x))
+			[2] = function()
+				assert(#itemsAt(1, 1) == 0 and #itemsAt(2, 1) == 0, "the other two vanish")
+				if typeName == "ShrineOfSpace" then
+					assert(fixtures.slotItem("shovel") ~= "ShovelBasic", "took a shovel from the row")
+					assert(itemsAt(0, 1)[1] == "ShovelBasic", "the old shovel is left on that tile")
 				end
 			end,
 		},

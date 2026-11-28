@@ -52,8 +52,8 @@ For players. How bombs are used and what their blast does. The bomb button:
   weapons, armor, other bombs and a shop's wares. Chests are untouched.
 * Traps in the blast: spike, bounce, tempo traps and trapdoors.
 * Shrines. Each leaves one item where it stood, except the Shrine of Fire,
-  which leaves one on each tile of the row below it. See
-  [shrines.md](./shrines.md#bombs).
+  which leaves one on each tile of the row below it. Which item the Shrine
+  of Blood leaves: [shrine-of-blood.md](./shrine-of-blood.md).
 
 ## In a shop
 
