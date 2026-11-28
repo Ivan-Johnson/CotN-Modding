@@ -22,10 +22,10 @@ multiplayer games.
 | [Shrine of Glass](./shrine-of-glass.md) (`ShrineOfGlass`) | All items become glass | See its page. |
 | [Shrine of Peace](./shrine-of-peace.md) (`ShrineOfPeace`) | Lose items, gain health | See its page. |
 | [Shrine of Rhythm](./shrine-of-rhythm.md) (`ShrineOfRhythm`) | Items become obsidian, irregular rhythm | See its page. |
-| Shrine of Risk (`ShrineOfRisk`) | Gain items, slowly lose health | Puts a Bag of Holding and two apples (`Food1`) in your inventory, and a row of three items to choose from. |
-| Shrine of Space (`ShrineOfSpace`) | Gain shovel, bigger levels | A row of three shovels to choose from. |
-| Shrine of Uncertainty (`ShrineOfUncertainty`) | Get mystery weapon | Your weapon becomes a random "uncertain" weapon, and the old one is left on your tile. |
-| Shrine of War (`ShrineOfWar`) | Gain items, tougher enemies | Puts two items straight into your inventory. |
+| [Shrine of Risk](./shrine-of-risk.md) (`ShrineOfRisk`) | Gain items, slowly lose health | See its page. |
+| [Shrine of Space](./shrine-of-space.md) (`ShrineOfSpace`) | Gain shovel, bigger levels | See its page. |
+| [Shrine of Uncertainty](./shrine-of-uncertainty.md) (`ShrineOfUncertainty`) | Get mystery weapon | See its page. |
+| [Shrine of War](./shrine-of-war.md) (`ShrineOfWar`) | Gain items, tougher enemies | See its page. |
 | Shrine of Pain (`ShrineOfPain`) | Take hits near me | Nothing. See [Pain](#pain). |
 | Shrine of Sacrifice (`ShrineOfSacrifice`) | Requires sacrifices | Nothing. See [Sacrifice](#sacrifice). |
 | Shrine of the Feast (`Sync_ShrineOfFeast`) | Overeat near me | Nothing. See [Feast](#feast). |

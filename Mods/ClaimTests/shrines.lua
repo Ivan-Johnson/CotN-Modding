@@ -1,5 +1,4 @@
 local Entities = require "system.game.Entities"
-local Inventory = require "necro.game.item.Inventory"
 
 -- Optional dependency on TestFramework; see HelloWorld/tests.lua.
 local ok, testsApi = pcall(require, "TestFramework.api")
@@ -16,7 +15,6 @@ local fixtures = require "TestFramework.fixtures"
 local player = fixtures.player
 local health = fixtures.health
 local carried = fixtures.carried
-local countCarried = fixtures.countCarried
 local carries = fixtures.carries
 local slotItem = fixtures.slotItem
 local grant = fixtures.grant
@@ -134,47 +132,6 @@ for typeName in pairs(HINTS) do
 		})
 	end
 end
-
--- Registers a scene where the first bump walks into a shrine of shrineType;
--- check(shrine) asserts its effect.
-local function walkIn(name, shrineType, setup, check)
-	shrineScene(name, {
-		shrine = shrineType,
-		setup = setup,
-		actions = { "right" },
-		checks = { [1] = check },
-	})
-end
-
--- Risk: Bag of Holding and two Food1 into the inventory, three items below.
-walkIn("shrineRiskGivesBagFoodAndRow", "ShrineOfRisk", nil, function()
-	assert(carries("BagHolding"), "a Bag of Holding")
-	assert(countCarried("Food1") == 2, "two Food1, got " .. countCarried("Food1"))
-	assertRowBelow(1, 0, "risk")
-end)
-
--- Space: three shovels in the row below.
-walkIn("shrineSpaceThreeShovels", "ShrineOfSpace", nil, function()
-	for dx = 0, 2 do
-		local name = itemsAt(dx, 1)[1] or "none"
-		assert(Entities.getEntityPrototype(name).itemSlot.name == "shovel", name .. " is a shovel")
-	end
-end)
-
--- Uncertainty: a random uncertain weapon; the old one lands on the player's tile.
-walkIn("shrineUncertaintyMysteryWeapon", "ShrineOfUncertainty", nil, function()
-	assert(slotItem("weapon"):find("Uncertain$"), "an uncertain weapon, got " .. slotItem("weapon"))
-	assert(itemsAt(0, 0)[1] == "WeaponDagger", "the old weapon is dropped on the player's tile")
-end)
-
--- War: two items straight into the inventory, none on the floor.
-local warBefore
-walkIn("shrineWarTwoItems", "ShrineOfWar", function()
-	warBefore = #Inventory.getItems(player())
-end, function()
-	assert(#Inventory.getItems(player()) == warBefore + 2, "two more items: " .. carried())
-	assert(#itemsNear(3) == 0, "nothing on the floor")
-end)
 
 -- Taking one item of the row below makes the other two vanish; a shovel taken
 -- from Space swaps with the carried one.
