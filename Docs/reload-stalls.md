@@ -54,8 +54,9 @@ row below, before the user toggles if it can:
 | 2026-11-28 14:49:32 (a toggle by the user) | A full `itj-impure-tests` from worktree `shrine-pages` (`c7cbcd5`), the next run started after the 14:44:10 toggle. The code pass loaded 7 of 7 and completed at 14:48:29. The claim pass's install (token `…-3866`, 55 Lua files) loaded at 14:48:29, but only the 3 `TestFramework` files printed the token, and `expectedFiles` failed in 0 ticks at 14:48:38. Next, `itj-impure-tests -- --files shrines.lua` from the main checkout (`6c3a15d`) never loaded within 30s; this toggle came during it, and its install (token `…-4675`) loaded on the remount | not tried | A half-loaded install without `fc648d2`, then a stall. |
 | 2026-11-28 15:02:27 (a toggle by the user) | Four `itj-impure-tests -- --files` runs after a toggle at 14:51:35 (with no install since the 14:49:34 remount). `shrines.lua` from the main checkout loaded 40 of 40 and passed. Then from worktree `shrine-pages`: with one new file, `boss-shrine.lua`, 41 of 41 loaded and passed; the next install (token `…-8124`) added 7 `shrine-of-*.lua` files, and 41 of 48 printed the token, all but those 7, failing `expectedFiles` in 0 ticks at 14:53:38; the next, adding `blood-shrine.lua` and `shrine-glass.lua`, never loaded within 30s. The game logged nothing from 14:53:38 to the toggle. Another install (token `…-74219`, 40 files) loaded on the remount | not tried | A stall without `fc648d2`, after a half-loaded install. |
 | 2026-11-28 15:29:34 (a toggle by the user) | `itj-impure-tests -- --files` from worktree `shrine-names-experiment` (`c7cbcd5` with the 15 new files cut to `boss-shrine.lua`, `shrine-of-war.lua`, `blood-shrine.lua` and `shrine-glass.lua`), the first install after the 15:10:03 toggle. 40 of 44 files printed the token `…-12180`, all but the 4 new ones, and `expectedFiles` failed in 0 ticks at 15:12:32 | no: the same run, retried about 2s later, never loaded within 30s | A stall without `fc648d2`, after a half-loaded install. On the remount at 15:29:37, the retry's install (token `…-13286`) printed the token from all 44 files, the 4 that had failed at 15:12:32 included. |
-| 2026-11-28 15:52:48 (a toggle by the user), for a stall at 15:39 | The `commit-msg` hook's `build-release` from worktree `shrine-pages` (`31beaa3`, which adds no file), the first run after the 15:29:34 toggle: the code pass (token `…-16274`) completed with 0 failures at 15:32:01, and the claim pass (token `…-16948`) printed the token from all 40 files and completed with 0 failures at 15:38:36, after 373990 ticks. The next install, the code pass of the hook of a `git commit --amend` in the same worktree, never loaded within 30s | no: `itj-impure-tests -- --files testing.lua` at 15:41, from the same worktree, never loaded | A stall with no half-loaded install before it. The bundle at the remount held only the code pass's mods (`HelloWorld`, `MarvTheCowardlySheep`, `TestFramework`). |
-| 2026-11-28 16:06:58 (a toggle by the user), for a stall at 15:54 | The `commit-msg` hook's `build-release` of a `git commit --amend` in worktree `shrine-pages` (no new file), the first run after the 15:52:48 toggle. The code pass (token `…-46516`) printed the token from 7 of 7 files and completed at 15:53:26. The claim pass's install (token `…-47196`) printed it from only the 3 `TestFramework` files of 40, and failed `expectedFiles` in 0 ticks at 15:53:36 | no: `itj-impure-tests -- --files shrines.lua` at 15:54, from the same worktree, never loaded | A stall without `fc648d2`, after a half-loaded install. No `ClaimTests` file was in the bundle at the remount. The stalled install left `ClaimTests` and `TestFramework` in the bundle. |
+| 2026-11-28 15:52:48 (a toggle by the user), for a stall at 15:39 | The `commit-msg` hook's `build-release` from worktree `shrine-pages` (`31beaa3`, which adds no file), the first run after the 15:29:34 toggle: the code pass (token `…-16274`) completed with 0 failures at 15:32:01, and the claim pass (token `…-16948`) printed the token from all 40 files and completed with 0 failures at 15:38:36, after 373990 ticks. The next install, the code pass of the hook of a `git commit --amend` in the same worktree, never loaded within 30s | no: `itj-impure-tests -- --files testing.lua` at 15:41, from the same worktree, never loaded | A stall with no half-loaded install before it. The retry's install (`ClaimTests` and `TestFramework`, token `…-43754`) loaded on the remount at 15:52:52. |
+| 2026-11-28 16:06:58 (a toggle by the user), for a stall at 15:54 | The `commit-msg` hook's `build-release` of a `git commit --amend` in worktree `shrine-pages` (no new file), the first run after the 15:52:48 toggle. The code pass (token `…-46516`) printed the token from 7 of 7 files and completed at 15:53:26. The claim pass's install (token `…-47196`) printed it from only the 3 `TestFramework` files of 40, and failed `expectedFiles` in 0 ticks at 15:53:36 | no: `itj-impure-tests -- --files shrines.lua` at 15:54, from the same worktree, never loaded | A stall without `fc648d2`, after a half-loaded install. The same `ClaimTests` files had loaded on the remount. The stalled install left `ClaimTests` and `TestFramework` in the bundle. |
+| 2026-11-28 16:29, not yet toggled | A full `itj-impure-tests` from worktree `shrine-pages` (the commit adding Blood, Boss and Chance pages, after one adding a `spawn` field to `fixtures.scene`), with no toggle since 16:06:58. The code pass (token `…-105624`) completed with 0 failures at 16:27:50. The claim pass's install (token `…-106578`, 43 Lua files) printed the token from only the 3 `TestFramework` files, and `expectedFiles` failed at 16:28:03 | no: `itj-impure-tests -- --files` with 4 claim files at 16:28, from the same worktree, never loaded | A stall without `fc648d2`, after a half-loaded install. The same 3 new claim files had loaded at 16:24:28. |
 
 With `fc648d2`, the claim pass right after a full code pass half-loaded in 2
 of 2 runs (14:21:38 and 14:25:36 on 2026-11-28); without it, in 1 of 2
@@ -72,20 +73,22 @@ A remount loads the files a reload missed: at 15:29:37, all 4 new files of
 the 15:12:32 install loaded. The stall at 15:39 broke the pattern: the
 install before it loaded every file.
 
-One reading fits every install from 14:43 on except `boss-shrine.lua` at
-14:52:56: a reload loads only the files the bundle held at the last
-remount. The files that failed were new since then; at 14:48:29 and
-15:53:36, the install also held new files (15 claim files, then all of
-`ClaimTests`), and every claim file failed. The claim pass at 15:32:02,
-whose files had all been in the bundle at the 15:29:37 remount, loaded all
-of them. It does not hold for whole mods: after the 16:06:58 toggle, whose
-remount held only `ClaimTests` and `TestFramework`, a full `itj-impure-tests`
-from worktree `shrine-pages` loaded `HelloWorld` and `MarvTheCowardlySheep`
-(7 of 7 files, token `…-50525`) and then all 40 claim files, and passed at
-16:15:54. Nor does it hold for files: with no toggle since, the hook of
-the commit in the same worktree that adds `boss-shrine.lua`,
-`shrine-of-blood.lua` and `shrine-of-chance.lua`, loaded all three (token
-`…-103588`) and passed at 16:24:42.
+The reading that a reload loads only the files the bundle held at the last
+remount does not hold. At 15:53:36 every claim file failed although the
+15:52:52 remount had loaded the same `ClaimTests` files (token `…-43754`).
+After the 16:06:58 toggle, whose remount held only `ClaimTests` and
+`TestFramework`, a full run loaded `HelloWorld` and `MarvTheCowardlySheep`
+(token `…-50525`) and all 40 claim files. With no toggle since, the hook of
+the commit in worktree `shrine-pages` that adds `boss-shrine.lua`,
+`shrine-of-blood.lua` and `shrine-of-chance.lua` loaded all three (token
+`…-103588`).
+
+Every claim pass that loaded only the 3 `TestFramework` files came right
+after a full code pass; they failed `expectedFiles` at 14:21:46, 14:25:36,
+14:48:38, 15:53:36 and 16:28:03. Other claim passes right after one loaded
+every file, at 14:29:38, 15:32:02, 16:07:33 and 16:17:18. The time from the
+code pass's last suite to the claim install's first token line, 0.5 to 1.4s,
+does not tell the two apart.
 
 A hang on 2026-11-26 began the same way. A full `itj-impure-tests` from
 worktree `shrine-pages`, uncommitted, added 15 claim files. Its code pass
