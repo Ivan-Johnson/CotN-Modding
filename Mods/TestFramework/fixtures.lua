@@ -426,7 +426,9 @@ Registers a no-beat test that plays actions on an open arena. Fields:
   character (string?): the test's character, as in api.lua's test table;
   prepare (function?): runs after openArena and before setup, e.g. to spawn
     something or change the player;
-  setup (function?): runs next; what it returns is passed to every check.
+  spawn ({typeName, x, y}?): spawns that entity next, as spawn above does;
+  setup (function(spawned)?): runs next, given the spawned entity; what it
+    returns is passed to every check, or else the spawned entity is.
 The test is tagged with the file that called scene, so a file selection keeps
 it, not with this file.
 ]]
@@ -444,7 +446,8 @@ local function scene(spec)
 			if spec.prepare then
 				spec.prepare()
 			end
-			local state = spec.setup and spec.setup() or {}
+			local spawned = spec.spawn and spawn(spec.spawn[1], spec.spawn[2], spec.spawn[3])
+			local state = spec.setup and spec.setup(spawned) or spawned or {}
 			testsApi.play(spec.actions, function(index, _, resolved)
 				if checks[index] then
 					checks[index](state, resolved)
