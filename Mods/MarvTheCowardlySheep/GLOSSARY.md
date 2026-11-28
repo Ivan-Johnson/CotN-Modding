@@ -34,9 +34,15 @@ Tiles of a square on **Marv**'s far side from **Muriel**, its near edge or
 corner touching his tile, less any tile walls hide from his line of sight.
 When Muriel is in line with him on a row or column, it is a 5x5 square
 straight behind him, less its leading corners (the two ends of its near
-edge); otherwise it is a whole 2x2 square on his diagonal. Always highlighted
-red; there is none while Muriel shares his tile.
+edge); otherwise it is a whole 2x2 square on his diagonal. Highlighted red
+while he lives; there is none while Muriel shares his tile.
 _Avoid_: Cower zone, behind zone, danger zone
+
+**Fright death zone**:
+The **Fright zone** as it was at Marv's **Death by fright**, which stays for
+the rest of the level: red on the tiles that then held a **Hostile enemy**,
+yellow elsewhere.
+_Avoid_: Death zone, last Fright zone
 
 **Death by fright**:
 **Marv**'s instant death when a **Hostile enemy** occupies the **Fright

@@ -1,5 +1,6 @@
 -- Marv the Cowardly Sheep: Muriel, a copy of Mary whose sheep, Marv, dies of
--- fright if a hostile enemy he can see is on his far side from her.
+-- fright if a hostile enemy he can see is on his far side from her, leaving
+-- his Fright zone behind as it was when he died.
 -- Terms: GLOSSARY.md beside this file.
 local Collision = require "necro.game.tile.Collision"
 local Color = require "system.utils.Color"
@@ -9,6 +10,7 @@ local LineOfSight = require "necro.game.system.LineOfSight"
 local Map = require "necro.game.object.Map"
 local Object = require "necro.game.object.Object"
 local Render = require "necro.render.Render"
+local Snapshot = require "necro.game.system.Snapshot"
 local Team = require "necro.game.character.Team"
 local Utilities = require "system.utils.Utilities"
 
@@ -86,6 +88,14 @@ local FRIGHT_REACH = 2
 local DIAGONAL_DEPTH = 2
 
 local FRIGHT_ZONE_COLOR = Color.rgba(255, 0, 0, 96)
+local NO_ENEMY_COLOR = Color.rgba(255, 255, 0, 96)
+
+-- The Fright death zone of each Marv who died of fright on this level:
+-- {x, y, frightening} tiles, where frightening says whether the tile held a
+-- Hostile enemy. Gameplay state, so a snapshot variable,
+-- which must be a global.
+-- luacheck: globals FrightDeathZones
+FrightDeathZones = Snapshot.levelVariable({}, true)
 
 -- Calls fn(character, marv) for each living Marv and the Muriel player he follows.
 local function eachMarv(fn)
@@ -161,26 +171,51 @@ end
 -- Once per turn, after all movement (traps included) has resolved.
 event.turn.add("frightenMarv", { order = "nextTurnEffect", sequence = 1 }, function()
 	eachMarv(function(character, marv)
+		local zone = {}
+		local frightened = false
 		for _, tile in ipairs(frightZone(character, marv)) do
+			local frightening = false
 			for _, entityID in ipairs(Map.getAll(tile[1], tile[2])) do
 				local entity = Entities.getEntityByID(entityID)
 				if entity and isHostileEnemy(marv, entity) then
-					Object.kill(marv)
-					return
+					frightening = true
 				end
 			end
+			zone[#zone + 1] = { x = tile[1], y = tile[2], frightening = frightening }
+			frightened = frightened or frightening
+		end
+		if frightened then
+			Object.kill(marv)
+		end
+		-- A kill can be prevented, and then he has not died.
+		if marv.killable.dead then
+			FrightDeathZones[#FrightDeathZones + 1] = zone
 		end
 	end)
 end)
 
--- Highlights the Fright zone.
+-- The Fright death zones of this level; see FrightDeathZones.
+function M.frightDeathZones()
+	return FrightDeathZones
+end
+
+-- Highlights each living Marv's Fright zone red, and each Fright death zone
+-- red where a Hostile enemy was and yellow elsewhere.
 event.render.add("renderMarvZones", { order = "tells" }, function()
 	local buffer = Render.getBuffer(Render.Buffer.FLOOR)
+	local function draw(x, y, color)
+		buffer.draw({ rect = { Render.tileRect(x, y, 1, 1) }, color = color })
+	end
 	eachMarv(function(character, marv)
 		for _, tile in ipairs(frightZone(character, marv)) do
-			buffer.draw({ rect = { Render.tileRect(tile[1], tile[2], 1, 1) }, color = FRIGHT_ZONE_COLOR })
+			draw(tile[1], tile[2], FRIGHT_ZONE_COLOR)
 		end
 	end)
+	for _, zone in ipairs(FrightDeathZones) do
+		for _, tile in ipairs(zone) do
+			draw(tile.x, tile.y, tile.frightening and FRIGHT_ZONE_COLOR or NO_ENEMY_COLOR)
+		end
+	end
 end)
 
 return M

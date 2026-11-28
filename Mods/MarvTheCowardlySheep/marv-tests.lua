@@ -57,6 +57,34 @@ end, function()
 	assertDead("a green slime in the far corner of the Fright zone")
 end)
 
+-- The Fright death zone marks only the tiles that held a slime when Marv
+-- died, not one spawned into it afterward.
+scene("frightDeathLeavesZoneMarkingEnemyTiles", { "right", "right", "idle", "idle" }, {
+	[2] = function()
+		fixtures.spawn("Slime", -4, 2)
+		fixtures.spawn("Slime", 0, 1)
+	end,
+	[3] = function()
+		assertDead("two slimes in the Fright zone")
+		fixtures.spawn("Slime", -1, 0)
+	end,
+	[4] = function()
+		local zones = marvMod.frightDeathZones()
+		assert(#zones == 1, "expected one Fright death zone, got " .. #zones)
+		local zone = zones[1]
+		assert(#zone == 23, "expected the 5x5 zone less its leading corners, got " .. #zone .. " tiles")
+		local frightening = {}
+		for _, tile in ipairs(zone) do
+			if tile.frightening then
+				frightening[#frightening + 1] = tile.x .. "," .. tile.y
+			end
+		end
+		table.sort(frightening)
+		local got = table.concat(frightening, " ")
+		assert(got == "-4,2 0,1", "expected the slimes' tiles to frighten, got " .. got)
+	end,
+})
+
 sceneWithMarvBetween("hostileEnemyOnFrightZoneNearEdgeFrightensMarvToDeath", function()
 	fixtures.spawn("Slime", 0, -1)
 end, function()
