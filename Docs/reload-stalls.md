@@ -11,6 +11,9 @@ unknown.
 runs and logs, but ignores new installs. Turning `DevBundle` off and on in the
 game's mods menu recovers it; only the user can do that.
 
+A stall often follows a half-loaded install: one whose stamp check finds
+installed files that never printed the token.
+
 ## Recording a stall
 
 After each stall, the session that started the test run just before it adds a
@@ -21,8 +24,8 @@ row below, before the user toggles if it can:
    mtimes only to the second, so a second install within the same second
    keeps the previous reload token. That kind clears on a retry. A fix that
    compares them to the nanosecond, commit `fc648d2` on branch
-   `rsync-modify-window`, is not on `mainline`: it is suspected of causing
-   half-loaded installs (see below).
+   `rsync-modify-window`, is not on `mainline`: it was suspected of causing
+   half-loaded installs, but they happen without it too (see below).
 2. Find the toggle and what came just before it in `$COTN_LOG` (UTC). A
    toggle logs `Unmounting mod DevBundle`:
 
@@ -47,11 +50,31 @@ row below, before the user toggles if it can:
 | 2026-11-28 14:24:14 (a toggle by the user) | `itj-impure-tests -- --small-samples` from worktree `retro-run-token`, with `install-mods` comparing mtimes to the nanosecond. The code pass completed with 0 failures at 14:21:37. The claim pass's install (`ClaimTests` and `TestFramework`, token `…-26111`) loaded at 14:21:38, but only the 3 `TestFramework` files printed the token, and `FAIL expectedFiles: no test registered from` every claim file came at 14:21:46 in 0 ticks. Neither later install loaded | no: the whole run, retried at about 14:22, stalled on both passes | A half-loaded install, then a stall. The game logged nothing from 14:21:46 to the toggle. The game had started at 14:02:17. |
 | 2026-11-28 14:26:39 (a toggle by the user) | The same run, from the same worktree, with `fc648d2`. The code pass completed with 0 failures at 14:25:27; the claim pass again loaded only the 3 `TestFramework` files, and failed `expectedFiles` in 0 ticks at 14:25:36 | not tried | The same half-loaded install as at 14:21:38. |
 | 2026-11-28 14:39:04 (a toggle by the user) | `itj-impure-tests -- --small-samples` on `mainline` (`3a0ffdd`, without `fc648d2`), from worktree `bisect-rsync`, after the user's toggle at 14:28:51. Both passes loaded every file (7 of 7, then 40 of 40), and the claim pass completed at 14:36:43 with 1 failure, `timingSpikeStepOffStillHits`. The next install, `itj-impure-tests -- --repeat 3 --files sub-beat-timing.lua` from the same worktree, never loaded | not tried | A stall with no half-loaded install before it. The game logged nothing from 14:36:43 to the toggle. |
-| 2026-11-28 14:44:10 (a toggle by the user) | `itj-impure-tests -- --repeat 3 --files sub-beat-timing.lua` on `mainline`, from worktree `bisect-subbeat`: rounds 1 and 2 loaded 40 of 40 files and passed, at 14:41:25 and 14:43:00. Another session's install (token `…-2091`) then took the lock, loaded all 40 files at 14:43:02, and failed `expectedFiles` in 0 ticks at 14:43:13: its selection named `boss-shrine.lua` and `shrine-of-*.lua`, which its bundle lacked. Round 3's install came next and never loaded | not tried | A stall without `fc648d2`, after another session's run. |
+| 2026-11-28 14:44:10 (a toggle by the user) | `itj-impure-tests -- --repeat 3 --files sub-beat-timing.lua` on `mainline`, from worktree `bisect-subbeat`: rounds 1 and 2 loaded 40 of 40 files and passed, at 14:41:12 and 14:43:00. Between them ran a full `itj-impure-tests` from worktree `shrine-pages` (`c7cbcd5` on `3a0ffdd`), which adds 15 claim files, `boss-shrine.lua` and `shrine-of-*.lua`: its code pass (token `…-1274`) loaded 7 of 7 and completed at 14:41:25, and its claim pass's install (token `…-2091`) held 55 Lua files, of which only the 40 old ones printed the token, at 14:43:02. It failed `expectedFiles` in 0 ticks at 14:43:13, naming the 15 new files. Round 3's install came next and did not load until the remount at 14:44:13 | not tried | A stall without `fc648d2`, after a half-loaded install. |
+| 2026-11-28 14:49:32 (a toggle by the user) | A full `itj-impure-tests` from worktree `shrine-pages` (`c7cbcd5`), the next run started after the 14:44:10 toggle. The code pass loaded 7 of 7 and completed at 14:48:29. The claim pass's install (token `…-3866`, 55 Lua files) loaded at 14:48:29, but only the 3 `TestFramework` files printed the token, and `expectedFiles` failed in 0 ticks at 14:48:38. Next, `itj-impure-tests -- --files shrines.lua` from the main checkout (`6c3a15d`) never loaded within 30s; this toggle came during it, and its install (token `…-4675`) loaded on the remount | not tried | A half-loaded install without `fc648d2`, then a stall. |
+| 2026-11-28 15:02:27 (a toggle by the user) | Four `itj-impure-tests -- --files` runs after a toggle at 14:51:35 (with no install since the 14:49:34 remount). `shrines.lua` from the main checkout loaded 40 of 40 and passed. Then from worktree `shrine-pages`: with one new file, `boss-shrine.lua`, 41 of 41 loaded and passed; the next install (token `…-8124`) added 7 `shrine-of-*.lua` files, and 41 of 48 printed the token, all but those 7, failing `expectedFiles` in 0 ticks at 14:53:38; the next, adding `blood-shrine.lua` and `shrine-glass.lua`, never loaded within 30s. The game logged nothing from 14:53:38 to the toggle. Another install (token `…-74219`, 40 files) loaded on the remount | not tried | A stall without `fc648d2`, after a half-loaded install. |
+| 2026-11-28 15:12, not yet toggled | `itj-impure-tests -- --files` from worktree `shrine-names-experiment` (`c7cbcd5` with the 15 new files cut to `boss-shrine.lua`, `shrine-of-war.lua`, `blood-shrine.lua` and `shrine-glass.lua`), the first install after the 15:10:03 toggle. 40 of 44 files printed the token `…-12180`, all but the 4 new ones, and `expectedFiles` failed in 0 ticks at 15:12:32 | no: the same run, retried about 2s later, never loaded within 30s | A stall without `fc648d2`, after a half-loaded install. |
 
 With `fc648d2`, the claim pass right after a full code pass half-loaded in 2
-of 2 runs (14:21:38 and 14:25:36 on 2026-11-28); without it, in 0 of 1
-(14:29). Stalls followed both with and without it.
+of 2 runs (14:21:38 and 14:25:36 on 2026-11-28); without it, in 1 of 2
+(not at 14:29, but at 14:48:29). Stalls followed both with and without it.
+
+Each of the four stalls from 14:44:10 on 2026-11-28 came right after a
+half-loaded install. In three of those installs (14:43:02, 14:53:38 and
+15:12:32), the files that failed were exactly those new to the bundle since
+the last remount; in the fourth (14:48:29), every claim file failed. The
+file's name does not decide it: at 15:12:32 `blood-shrine.lua`,
+`boss-shrine.lua` and `shrine-glass.lua` failed as `shrine-of-war.lua` did.
+Yet at 14:52:56 `boss-shrine.lua` loaded as the only new file of its install.
+
+A hang on 2026-11-26 began the same way. A full `itj-impure-tests` from
+worktree `shrine-pages`, uncommitted, added 15 claim files. Its code pass
+completed with 0 failures at 17:08:58, and its claim pass failed
+`expectedFiles` at 17:09:07, naming every claim file but `action-items.lua`.
+`--files shrines.lua` next printed no PASS or FAIL line, only `Test suite
+completed: 1 failure(s) (took 212074 ticks)` at 17:11:55, and the run after
+it got no log line for 120s. The user restarted the game. That log has since
+been replaced; the times are from the runs' own output.
 
 The game log started 2026-11-26 22:08 UTC holds nine other toggles not
 yet matched to a session: 22:38:27, then on 2026-11-27 00:19:26, 00:27:22,
