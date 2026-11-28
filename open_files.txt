@@ -1,3 +1,4 @@
+.claude/skills/cotn-document-mechanic/SKILL.md
 AGENTS.md
 DocDownloader/crawl-and-push.bash
 DocDownloader/html-to-docs.bash
