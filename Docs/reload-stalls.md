@@ -1,8 +1,7 @@
 # Reload stalls
 
-For maintainers of `Mods/LiveGame/`. The evidence on the game ceasing to
-reload `DevBundle`, gathered until someone can diagnose it. The cause is
-unknown.
+For maintainers of `Mods/LiveGame/`. What makes the game stop reloading
+`DevBundle`, how to reproduce it, and the stalls recorded so far.
 
 ## Symptom
 
@@ -11,8 +10,57 @@ unknown.
 runs and logs, but ignores new installs. Turning `DevBundle` off and on in the
 game's mods menu recovers it; only the user can do that.
 
-A stall often follows a half-loaded install: one whose stamp check finds
-installed files that never printed the token.
+A half-loaded install, one whose stamp check finds installed files that never
+printed the token, is the same failure caught partway through an install: the
+files written before the game stopped noticing changes load, and the rest do
+not.
+
+## Cause
+
+The game notices changes to the bundle by watching its directory. Bundle
+files written close together can kill that watch: the game loads the files
+changed so far, then ignores every later change, in-place edits included,
+until a remount. Writing files in place reproduces it, so rsync, renames and
+new directories are not needed. `install-mods` writes each install in one
+rsync, so every large install is such a burst. `ITJ_BUNDLE_STAMP_ALL` makes
+installs larger by changing every file, but stalls predate it, and switching
+to a different set of mods is a large burst without it.
+
+The watch dies at a varying point in a burst rather than at a fixed count:
+the same 55-file burst died after 41, 42 and 5 files on three tries. Writes
+50 ms or more apart kept it alive in every probe, with or without a test
+suite running; closer writes sometimes killed it. Probes on 2026-11-28, each
+writing 52 or 55 installed Lua files in place:
+
+| Writes | Game | Watcher survived |
+|---|---|---|
+| all at once (about 80 ms) | idle | 1 of 2 |
+| all at once | running a suite | 0 of 3 |
+| 5 ms apart | idle | 3 of 3 |
+| 5 ms apart | running a suite | 2 of 3 |
+| 20, 50, 100 or 200 ms apart | idle | 12 of 12 |
+| 20 ms apart | running a suite | 0 of 1 |
+| 40 ms apart | running a suite | 0 of 1 |
+| 50, 75, 100, 150 or 200 ms apart | running a suite | 15 of 15 |
+
+Bursts of 5 and of 20 files written at once, on an idle game, survived.
+
+## Reproducing a stall
+
+Each stall costs a toggle by the user, so ask before running this.
+
+1. Take the game lock (`flock` on `itj-game.lock` in the game's mods
+   directory) and wait until the last `Starting test suite` line in
+   `$COTN_LOG` has a `Test suite completed` line after it.
+2. Read the 52 installed `ClaimTests` Lua files, then write each back in
+   place with `print("[install-mods] loaded <token> <path>"); ` prefixed to
+   line 1, all within about 100 ms. Changing no `TestFramework` file keeps
+   the suite from starting.
+3. Wait 20 s, then count the files that printed `<token>`.
+4. Prefix the installed `TestFramework/api.lua` the same way with a fresh
+   token. The watcher is dead if that token does not print within 20 s.
+
+The watcher died in about half such bursts.
 
 ## Recording a stall
 
@@ -24,8 +72,7 @@ row below, before the user toggles if it can:
    mtimes only to the second, so a second install within the same second
    keeps the previous reload token. That kind clears on a retry. A fix that
    compares them to the nanosecond, commit `fc648d2` on branch
-   `rsync-modify-window`, is not on `mainline`: it was suspected of causing
-   half-loaded installs, but they happen without it too (see below).
+   `rsync-modify-window`, is not on `mainline`.
 2. Find the toggle and what came just before it in `$COTN_LOG` (UTC). A
    toggle logs `Unmounting mod DevBundle`:
 
@@ -59,39 +106,13 @@ row below, before the user toggles if it can:
 | 2026-11-28 16:31:34 (a toggle by the user), for a stall at 16:29 | A full `itj-impure-tests` from worktree `shrine-pages` (the commit adding Blood, Boss and Chance pages, after one adding a `spawn` field to `fixtures.scene`), with no toggle since 16:06:58. The code pass (token `…-105624`) completed with 0 failures at 16:27:50. The claim pass's install (token `…-106578`, 43 Lua files) printed the token from only the 3 `TestFramework` files, and `expectedFiles` failed at 16:28:03 | no: `itj-impure-tests -- --files` with 4 claim files at 16:28, from the same worktree, never loaded | A stall without `fc648d2`, after a half-loaded install. The same 3 new claim files had loaded at 16:24:28. |
 | 2026-11-28 16:45:51 (a toggle by the user), for a stall at 16:43 | A full `itj-impure-tests` from worktree `shrine-pages`, the first run after the 16:31:34 toggle. The code pass (token `…-109659`) completed at 16:32:12 with 2 failures, `tempoDefaultsToEight` ("the music plays at 8.08 times its speed") and `tempoOneIsNormalSpeed` ("the slime moved 5 times"). The claim pass (token `…-110704`) printed the token from all 43 files and completed with 0 failures at 16:42:13, after 456710 ticks. The next install, `itj-impure-tests -- --repeat 3 --files TestFramework.lua` from the same worktree, never loaded | no: `itj-impure-tests -- --files TestFramework.lua` at 16:43 never loaded | A stall with no half-loaded install before it, after the slowest claim pass recorded. |
 | 2026-11-28 16:53:57 (a toggle by the user), for a stall at 16:50 | After the 16:45:51 toggle, three runs from worktree `shrine-pages` loaded every file: `itj-impure-tests -- --repeat 3 --files TestFramework.lua`, 7 of 7 in each round, passing at 16:46:24; then the `commit-msg` hook of the commit adding 4 shrine pages, a claim pass (token `…-149039`) passing at 16:47:45. The next install, the hook of the next commit there (`ClaimTests` and `TestFramework`, adding 4 more claim files), never loaded within 30s | no: `itj-impure-tests -- --files shrines.lua` at 16:50 never loaded | A stall with no half-loaded install before it. |
-| 2026-11-28 16:57, not yet toggled | After the 16:53:57 toggle, the `commit-msg` hook of a commit in worktree `shrine-pages` adding 4 claim files, a claim pass (token `…-154941`), loaded every file and passed at 16:54:34. The next install, the hook of the next commit there (`ClaimTests` and `TestFramework`, adding 4 more claim files), about 2.7 minutes later, never loaded within 30s | no: `itj-impure-tests -- --files shrines.lua` at 16:58 never loaded | A stall with no half-loaded install before it, on the second install after a toggle. |
+| 2026-11-28 17:03:27 (a toggle by the user), for a stall at 16:57 | After the 16:53:57 toggle, the `commit-msg` hook of a commit in worktree `shrine-pages` adding 4 claim files, a claim pass (token `…-154941`), loaded every file and passed at 16:54:34. The next install, the hook of the next commit there (`ClaimTests` and `TestFramework`, adding 4 more claim files), about 2.7 minutes later, never loaded within 30s | no: `itj-impure-tests -- --files shrines.lua` at 16:58 never loaded | A stall with no half-loaded install before it, on the second install after a toggle. |
+| 2026-11-28 17:16:16 (a toggle by the user), for a stall at 17:10 | After the 17:03:27 toggle, a claim pass from another session (token `…-161197`, 55 Lua files) loaded every file in a single pass and passed at 17:04:26. The next install, `itj-impure-tests -- --files testing.lua` from the main checkout at 17:10, never loaded within 30s | no: an in-place edit of the installed `TestFramework/api.lua` at 17:11 never loaded either | A stall with no half-loaded install before it. The later toggles that day, from 17:19:22 to 18:20:35, recovered from the probes behind "Cause" and from the user's own tests. |
 
-With `fc648d2`, the claim pass right after a full code pass half-loaded in 2
-of 2 runs (14:21:38 and 14:25:36 on 2026-11-28); without it, in 1 of 2
-(not at 14:29, but at 14:48:29). Stalls followed both with and without it.
-
-Each of the four stalls from 14:44:10 on 2026-11-28 came right after a
-half-loaded install. In three of those installs (14:43:02, 14:53:38 and
-15:12:32), the files that failed were exactly those new to the bundle since
-the last remount; in the fourth (14:48:29), every claim file failed. The
-file's name does not decide it: at 15:12:32 `blood-shrine.lua`,
-`boss-shrine.lua` and `shrine-glass.lua` failed as `shrine-of-war.lua` did.
-Yet at 14:52:56 `boss-shrine.lua` loaded as the only new file of its install.
-A remount loads the files a reload missed: at 15:29:37, all 4 new files of
-the 15:12:32 install loaded. The stall at 15:39 broke the pattern: the
-install before it loaded every file.
-
-The reading that a reload loads only the files the bundle held at the last
-remount does not hold. At 15:53:36 every claim file failed although the
-15:52:52 remount had loaded the same `ClaimTests` files (token `…-43754`).
-After the 16:06:58 toggle, whose remount held only `ClaimTests` and
-`TestFramework`, a full run loaded `HelloWorld` and `MarvTheCowardlySheep`
-(token `…-50525`) and all 40 claim files. With no toggle since, the hook of
-the commit in worktree `shrine-pages` that adds `boss-shrine.lua`,
-`shrine-of-blood.lua` and `shrine-of-chance.lua` loaded all three (token
-`…-103588`).
-
-Every claim pass that loaded only the 3 `TestFramework` files came right
-after a full code pass; they failed `expectedFiles` at 14:21:46, 14:25:36,
-14:48:38, 15:53:36 and 16:28:03. Other claim passes right after one loaded
-every file, at 14:29:38, 15:32:02, 16:07:33 and 16:17:18. The time from the
-code pass's last suite to the claim install's first token line, 0.5 to 1.4s,
-does not tell the two apart.
+Each half-loaded install above loaded part of its install and nothing after
+it, as the cause predicts. The analysis these rows had before the cause was
+found, and the 2026-11-26/27 toggles never matched to a session, are in
+`git show 379bb18:Docs/reload-stalls.md`.
 
 A hang on 2026-11-26 began the same way. A full `itj-impure-tests` from
 worktree `shrine-pages`, uncommitted, added 15 claim files. Its code pass
@@ -102,8 +123,3 @@ completed: 1 failure(s) (took 212074 ticks)` at 17:11:55, and the run after
 it got no log line for 120s. The user restarted the game. That log has since
 been replaced; the times are from the runs' own output.
 
-The game log started 2026-11-26 22:08 UTC holds nine other toggles not
-yet matched to a session: 22:38:27, then on 2026-11-27 00:19:26, 00:27:22,
-01:04:17, 01:25:26, 01:47:11, 02:34:23, 03:28:36 and 03:44:44. Each came 1 to
-6 minutes after a test suite completed. Some may have been toggles for other
-reasons.

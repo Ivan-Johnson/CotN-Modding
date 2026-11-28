@@ -48,9 +48,10 @@ than silently overriding it.
   A game that runs but has stopped noticing changes to the bundle fails it
   with "the game did not load the installed mods"; turning `DevBundle` off
   and on in the game's mods menu recovers it. Restarting or toggling the game
-  is the user's job; agents cannot reach it from the sandbox. The cause of
-  that stall is unknown: after each one, the session that started the run
-  just before it records the evidence in `Docs/reload-stalls.md`.
+  is the user's job; agents cannot reach it from the sandbox. A dense burst
+  of writes to the bundle can cause that stall (`Docs/reload-stalls.md`, "Cause");
+  after each one, the session that started the run just before it records
+  it there.
 * A bundled script that fails to load fails the run at once with "failed to
   load", naming the source line. The game may sit on its error screen until
   a good install loads, which clears it; fix the script and re-run, with no
