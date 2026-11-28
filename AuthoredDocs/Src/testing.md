@@ -69,7 +69,7 @@ it as a regression test with real assertions.
 * To play the game step by step, mark the test `noBeat = true` and
   `async = true` and drive it with `api.play`; read "No-beat mode" below
   first. Check `fixtures.lua` before writing your own scene, wallColumn,
-  health or assertAt helper.
+  health, assertAt, or item helper (itemsAt, carries, grant, slotItem).
 * A survey test, one that checks odds or what a set of levels holds over
   many runs or trials, calls `api.smallSample()` from `onLoad` and, when it
   returns true, plays only a few runs or trials and skips the assertions

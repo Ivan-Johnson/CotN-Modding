@@ -2,6 +2,7 @@ local Beatmap = require "necro.audio.Beatmap"
 local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
 local GameSession = require "necro.client.GameSession"
+local Inventory = require "necro.game.item.Inventory"
 local Music = require "necro.audio.Music"
 local Object = require "necro.game.object.Object"
 local Player = require "necro.game.character.Player"
@@ -9,8 +10,8 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 
 --[[
-Scene setup for tests that watch enemies, shared by any mod's tests. Like
-api.lua it never depends on a mod under test.
+Scene setup and helpers for tests that play the game, shared by any mod's
+tests. Like api.lua it never depends on a mod under test.
 ]]
 
 local PLAYER_ID = 1
@@ -348,6 +349,75 @@ local function eventsOf(events, key)
 	return found
 end
 
+-- Names of the items the player carries, sorted, as one string.
+local function carried()
+	local names = {}
+	for _, item in ipairs(Inventory.getItems(player())) do
+		table.insert(names, item.name)
+	end
+	table.sort(names)
+	return table.concat(names, ",")
+end
+
+local function countCarried(name)
+	local count = 0
+	for _, item in ipairs(Inventory.getItems(player())) do
+		if item.name == name then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+local function carries(name)
+	return countCarried(name) > 0
+end
+
+-- The name of the item in the player's slot (e.g. "weapon"), or "none".
+local function slotItem(slot)
+	local item = Inventory.getItemsInSlot(player(), slot)[1]
+	return item and item.name or "none"
+end
+
+-- Gives the player each item in the list of names.
+local function grant(names)
+	for _, name in ipairs(names) do
+		Inventory.grant(name, player())
+	end
+end
+
+-- Names of the unheld items on tile (x, y).
+local function itemsAt(x, y)
+	local names = {}
+	for entity in Entities.entitiesWithComponents({ "item", "position" }) do
+		if entity.item.holder == 0 and entity.position.x == x and entity.position.y == y then
+			table.insert(names, entity.name)
+		end
+	end
+	return names
+end
+
+-- Every unheld item within radius of (0,0), as sorted "name@x,y" strings.
+local function itemsNear(radius)
+	local found = {}
+	for entity in Entities.entitiesWithComponents({ "item", "position" }) do
+		local position = entity.position
+		if entity.item.holder == 0 and math.abs(position.x) <= radius and math.abs(position.y) <= radius then
+			table.insert(found, string.format("%s@%d,%d", entity.name, position.x, position.y))
+		end
+	end
+	table.sort(found)
+	return found
+end
+
+-- Asserts one unheld item on each of the three tiles in the row below (x, y).
+local function assertRowBelow(x, y, what)
+	for dx = -1, 1 do
+		local count = #itemsAt(x + dx, y + 1)
+		assert(count == 1, string.format("%s: expected one item at (%d,%d), got %d", what, x + dx, y + 1, count))
+	end
+end
+
 --[[
 Registers a no-beat test that plays actions on an open arena. Fields:
   name, actions (list of action names), checks ({[index] = function(state, resolved)},
@@ -387,12 +457,20 @@ end
 return {
 	assertAllPresent = assertAllPresent,
 	assertAt = assertAt,
+	assertRowBelow = assertRowBelow,
+	carried = carried,
+	carries = carries,
+	countCarried = countCarried,
 	eventsOf = eventsOf,
+	grant = grant,
 	health = health,
+	itemsAt = itemsAt,
+	itemsNear = itemsNear,
 	openArena = openArena,
 	player = player,
 	repeated = repeated,
 	scene = scene,
+	slotItem = slotItem,
 	spawn = spawn,
 	tileName = tileName,
 	timeline = timeline,

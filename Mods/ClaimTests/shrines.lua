@@ -15,6 +15,14 @@ local fixtures = require "TestFramework.fixtures"
 
 local player = fixtures.player
 local health = fixtures.health
+local carried = fixtures.carried
+local countCarried = fixtures.countCarried
+local carries = fixtures.carries
+local slotItem = fixtures.slotItem
+local grant = fixtures.grant
+local itemsAt = fixtures.itemsAt
+local itemsNear = fixtures.itemsNear
+local assertRowBelow = fixtures.assertRowBelow
 
 -- The shrines that level generation can place, with their hint text.
 local HINTS = {
@@ -34,72 +42,6 @@ local HINTS = {
 	Sync_ShrineOfFeast = "Overeat near me",
 	Sync_ShrineOfFire = "Hit me with fire",
 }
-
--- Names of the items the player carries, sorted, as one string.
-local function carried()
-	local names = {}
-	for _, item in ipairs(Inventory.getItems(player())) do
-		table.insert(names, item.name)
-	end
-	table.sort(names)
-	return table.concat(names, ",")
-end
-
-local function countCarried(name)
-	local count = 0
-	for _, item in ipairs(Inventory.getItems(player())) do
-		if item.name == name then
-			count = count + 1
-		end
-	end
-	return count
-end
-
-local function carries(name)
-	return countCarried(name) > 0
-end
-
-local function slotItem(slot)
-	local item = Inventory.getItemsInSlot(player(), slot)[1]
-	return item and item.name or "none"
-end
-
-local function grant(names)
-	for _, name in ipairs(names) do
-		Inventory.grant(name, player())
-	end
-end
-
--- Names of the unheld items on tile (x, y).
-local function itemsAt(x, y)
-	local names = {}
-	for entity in Entities.entitiesWithComponents({ "item", "position" }) do
-		if entity.item.holder == 0 and entity.position.x == x and entity.position.y == y then
-			table.insert(names, entity.name)
-		end
-	end
-	return names
-end
-
--- Every unheld item within radius of (0,0), as sorted "name@x,y" strings.
-local function itemsNear(radius)
-	local found = {}
-	for entity in Entities.entitiesWithComponents({ "item", "position" }) do
-		local position = entity.position
-		if entity.item.holder == 0 and math.abs(position.x) <= radius and math.abs(position.y) <= radius then
-			table.insert(found, string.format("%s@%d,%d", entity.name, position.x, position.y))
-		end
-	end
-	table.sort(found)
-	return found
-end
-
--- One item on each of the three tiles in the row below (x, y).
-local function assertRowBelow(x, y, what)
-	for dx = -1, 1 do
-		assert(#itemsAt(x + dx, y + 1) == 1, string.format("%s: expected one item at (%d,%d)", what, x + dx, y + 1))
-	end
-end
 
 -- Registers a scene with a shrine of type spec.shrine at (spec.sx, spec.sy),
 -- default (1,0); spec.setup(shrine) may change the scene, and every check
