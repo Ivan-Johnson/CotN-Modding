@@ -82,7 +82,10 @@ of them. It does not hold for whole mods: after the 16:06:58 toggle, whose
 remount held only `ClaimTests` and `TestFramework`, a full `itj-impure-tests`
 from worktree `shrine-pages` loaded `HelloWorld` and `MarvTheCowardlySheep`
 (7 of 7 files, token `…-50525`) and then all 40 claim files, and passed at
-16:15:54.
+16:15:54. Nor does it hold for files: with no toggle since, the hook of
+the commit in the same worktree that adds `boss-shrine.lua`,
+`shrine-of-blood.lua` and `shrine-of-chance.lua`, loaded all three (token
+`…-103588`) and passed at 16:24:42.
 
 A hang on 2026-11-26 began the same way. A full `itj-impure-tests` from
 worktree `shrine-pages`, uncommitted, added 15 claim files. Its code pass
