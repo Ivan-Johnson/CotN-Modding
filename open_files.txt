@@ -1,3 +1,5 @@
+Docs/reload-stalls.md
+
 .claude/skills/cotn-document-mechanic/SKILL.md
 AGENTS.md
 DocDownloader/crawl-and-push.bash
