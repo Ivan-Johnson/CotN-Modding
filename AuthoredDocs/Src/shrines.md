@@ -18,10 +18,10 @@ multiplayer games.
 | [Shrine of Blood](./shrine-of-blood.md) (`ShrineOfBlood`) | Give blood, get blood weapon | See its page. |
 | [Boss Shrine](./boss-shrine.md) (`ShrineOfBoss`) | Gain items, extra miniboss | See its page. |
 | [Shrine of Chance](./shrine-of-chance.md) (`ShrineOfChance`) | Win items, if you're lucky | See its page. |
-| Shrine of Darkness (`ShrineOfDarkness`) | Turns out the lights | Gives a Map, a Compass and a Ring of Shadows. Your torch and your old ring are destroyed, not dropped. |
-| Shrine of Glass (`ShrineOfGlass`) | All items become glass | Your weapon, shovel, armor, headgear, boots and torch become their glass versions (a dagger becomes a Glass Dagger). Rings, charms, spells and holy water stay as they are. |
-| Shrine of Peace (`ShrineOfPeace`) | Lose items, gain health | One more heart container, and full health. Despite the hint, it takes none of your items. |
-| Shrine of Rhythm (`ShrineOfRhythm`) | Items become obsidian, irregular rhythm | Your weapon, shovel and armor become their obsidian versions (a dagger becomes an Obsidian Dagger). Your ring stays. |
+| [Shrine of Darkness](./shrine-of-darkness.md) (`ShrineOfDarkness`) | Turns out the lights | See its page. |
+| [Shrine of Glass](./shrine-of-glass.md) (`ShrineOfGlass`) | All items become glass | See its page. |
+| [Shrine of Peace](./shrine-of-peace.md) (`ShrineOfPeace`) | Lose items, gain health | See its page. |
+| [Shrine of Rhythm](./shrine-of-rhythm.md) (`ShrineOfRhythm`) | Items become obsidian, irregular rhythm | See its page. |
 | Shrine of Risk (`ShrineOfRisk`) | Gain items, slowly lose health | Puts a Bag of Holding and two apples (`Food1`) in your inventory, and a row of three items to choose from. |
 | Shrine of Space (`ShrineOfSpace`) | Gain shovel, bigger levels | A row of three shovels to choose from. |
 | Shrine of Uncertainty (`ShrineOfUncertainty`) | Get mystery weapon | Your weapon becomes a random "uncertain" weapon, and the old one is left on your tile. |
@@ -32,8 +32,6 @@ multiplayer games.
 | Shrine of Fire (`Sync_ShrineOfFire`) | Hit me with fire | Nothing. See [Fire](#fire). |
 
 The rewards are random: two shrines of the same kind give different items.
-What the glass and obsidian weapons do: [weapons.md](./weapons.md#materials).
-The Glass and Obsidian Shovels: [digging.md](./digging.md#shovels).
 
 ## A row of three
 
