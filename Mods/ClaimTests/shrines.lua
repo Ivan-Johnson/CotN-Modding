@@ -105,46 +105,46 @@ testsApi.registerTest({
 	end,
 })
 
--- A walk-in shrine is solid, works on the first bump, and a second bump does
--- nothing. check(shrine) asserts the first bump's effect.
+-- The shrines that a bump does not use.
+local NOT_BUMPED = {
+	ShrineOfPain = true,
+	ShrineOfSacrifice = true,
+	Sync_ShrineOfFeast = true,
+	Sync_ShrineOfFire = true,
+}
+
+-- A walk-in shrine is solid and works on the first bump; a second bump does
+-- nothing, except at the Shrine of Chance, which never runs out.
+for typeName in pairs(HINTS) do
+	if not NOT_BUMPED[typeName] and typeName ~= "ShrineOfChance" then
+		local before
+		shrineScene("shrineWalkInOnce" .. typeName, {
+			shrine = typeName,
+			actions = { "right", "right" },
+			checks = {
+				[1] = function(shrine)
+					assert(player().position.x == 0, "the shrine is solid")
+					assert(shrine.shrine.active, "the bump uses the shrine")
+					before = snapshot()
+				end,
+				[2] = function()
+					assert(snapshot() == before, "a second bump does nothing: " .. snapshot())
+				end,
+			},
+		})
+	end
+end
+
+-- Registers a scene where the first bump walks into a shrine of shrineType;
+-- check(shrine) asserts its effect.
 local function walkIn(name, shrineType, setup, check)
-	local before
 	shrineScene(name, {
 		shrine = shrineType,
 		setup = setup,
-		actions = { "right", "right" },
-		checks = {
-			[1] = function(shrine)
-				assert(player().position.x == 0, "the shrine is solid")
-				assert(shrine.shrine.active, "the bump uses the shrine")
-				check(shrine)
-				before = snapshot()
-			end,
-			[2] = function()
-				assert(snapshot() == before, "a second bump does nothing: " .. snapshot())
-			end,
-		},
+		actions = { "right" },
+		checks = { [1] = check },
 	})
 end
-
--- Blood: health drops to 1 from any amount, the weapon becomes a blood weapon
--- and the old one lands on the player's tile, and a Blood Shovel appears below.
-for _, start in ipairs({ { 20, 20 }, { 5, 12 } }) do
-	walkIn("shrineBloodFrom" .. start[1], "ShrineOfBlood", function()
-		player().health.maxHealth = start[2]
-		player().health.health = start[1]
-	end, function()
-		assert(health() == 1, "health drops to 1, got " .. health())
-		assert(slotItem("weapon"):find("Blood"), "a blood weapon, got " .. slotItem("weapon"))
-		assert(itemsAt(0, 0)[1] == "WeaponDagger", "the old weapon is dropped on the player's tile")
-		assert(itemsAt(1, 1)[1] == "ShovelBlood", "a Blood Shovel below the shrine")
-	end)
-end
-
--- Boss: three items in the row below.
-walkIn("shrineBossThreeBelow", "ShrineOfBoss", nil, function()
-	assertRowBelow(1, 0, "boss")
-end)
 
 -- Darkness: Map, Compass and Ring of Shadows; the torch and the old ring are
 -- destroyed, not dropped.
@@ -248,56 +248,8 @@ for _, shrineType in ipairs({ "ShrineOfBoss", "ShrineOfRisk", "ShrineOfSpace" })
 	})
 end
 
--- Chance: 10 gold, doubling each use, any number of uses; some uses drop an
--- item. With too little gold nothing happens. About half the uses drop an
--- item, decided by the run's random seed, so 20 uses all match only about
--- twice in a million runs.
-local CHANCE_USES = 20
-local CHANCE_GOLD = 20000000
-local chanceChecks = {}
-local itemsBefore, dropUses
-for use = 1, CHANCE_USES do
-	local paid = 10 * (2 ^ use - 1)
-	chanceChecks[use] = function(shrine)
-		local gold = player().goldCounter.amount
-		local expected = CHANCE_GOLD - paid
-		assert(gold == expected, string.format("after use %d expected %d gold, got %d", use, expected, gold))
-		local items = #itemsNear(8)
-		if items > itemsBefore then
-			dropUses = dropUses + 1
-		end
-		itemsBefore = items
-		if use == CHANCE_USES then
-			assert(dropUses > 0 and dropUses < CHANCE_USES, "some uses, not all, drop an item: " .. dropUses)
-			assert(not shrine.shrine.active, "it never runs out")
-		end
-	end
-end
-shrineScene("shrineChancePriceDoubles", {
-	shrine = "ShrineOfChance",
-	setup = function()
-		player().goldCounter.amount = CHANCE_GOLD
-		itemsBefore = 0
-		dropUses = 0
-	end,
-	actions = fixtures.repeated("right", CHANCE_USES),
-	checks = chanceChecks,
-})
-shrineScene("shrineChanceTooPoor", {
-	shrine = "ShrineOfChance",
-	setup = function()
-		player().goldCounter.amount = 9
-	end,
-	actions = { "right" },
-	checks = {
-		[1] = function()
-			assert(player().goldCounter.amount == 9 and #itemsNear(3) == 0, "nothing happens")
-		end,
-	},
-})
-
--- Shrines that a bump does not use.
-for _, shrineType in ipairs({ "ShrineOfPain", "ShrineOfSacrifice", "Sync_ShrineOfFeast", "Sync_ShrineOfFire" }) do
+-- The others ignore a bump.
+for shrineType in pairs(NOT_BUMPED) do
 	shrineScene("shrineBumpDoesNotUse" .. shrineType, {
 		shrine = shrineType,
 		actions = { "right" },
@@ -475,25 +427,6 @@ for typeName in pairs(HINTS) do
 					local below = #itemsAt(x, 1)
 					assert(below == (fire and 1 or 0), string.format("%s: %d items at (%d,1)", typeName, below, x))
 				end
-			end,
-		},
-	})
-end
--- For Blood, the item is a Crown of Thorns if unused and a Ring of
--- Regeneration if used.
-for _, case in ipairs({
-	{ "Unused", { "bomb", "left", "left", "idle" }, "HeadCrownOfThorns" },
-	{ "Used", { "right", "bomb", "left", "left", "idle" }, "RingRegeneration" },
-}) do
-	local name, actions, drop = case[1], case[2], case[3]
-	shrineScene("shrineBombedBlood" .. name, {
-		shrine = "ShrineOfBlood",
-		actions = actions,
-		checks = {
-			[#actions] = function(shrine)
-				assert(not Entities.entityExists(shrine.id), "the bomb destroys the shrine")
-				local left = itemsAt(1, 0)[1]
-				assert(left == drop, "leaves " .. drop .. ", got " .. tostring(left))
 			end,
 		},
 	})

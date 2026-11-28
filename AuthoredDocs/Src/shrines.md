@@ -1,9 +1,10 @@
 # Shrines
 
 For players. A shrine is a solid block in a level that makes you one deal.
-Most shrines are used by walking into them: you stay on your tile, the deal
-happens at once, and walking in again does nothing. Four shrines ignore a
-bump and are set off by something you do beside them instead. The shrine's
+Most shrines are used by walking into them: you stay on your tile and the
+deal happens at once. Most of those work once, and walking in again does
+nothing. Four shrines ignore a bump and are set off by something you do
+beside them instead. The shrine's
 hint is the line of text shown above it.
 
 ## The shrines
@@ -14,9 +15,9 @@ multiplayer games.
 
 | Shrine | Hint | Walking into it |
 |--------|------|-----------------|
-| Shrine of Blood (`ShrineOfBlood`) | Give blood, get blood weapon | Drops you to 1 health, however much you had. Your weapon becomes a random blood weapon, and the old one is left on your tile. A Blood Shovel appears on the tile below the shrine. |
-| Boss Shrine (`ShrineOfBoss`) | Gain items, extra miniboss | A row of three items to choose from. |
-| Shrine of Chance (`ShrineOfChance`) | Win items, if you're lucky | Costs 10 gold, and the price doubles with each use (10, 20, 40, ...). It never runs out. Some uses drop an item near it and others give nothing. With less gold than the price, nothing happens. |
+| [Shrine of Blood](./shrine-of-blood.md) (`ShrineOfBlood`) | Give blood, get blood weapon | See its page. |
+| [Boss Shrine](./boss-shrine.md) (`ShrineOfBoss`) | Gain items, extra miniboss | See its page. |
+| [Shrine of Chance](./shrine-of-chance.md) (`ShrineOfChance`) | Win items, if you're lucky | See its page. |
 | Shrine of Darkness (`ShrineOfDarkness`) | Turns out the lights | Gives a Map, a Compass and a Ring of Shadows. Your torch and your old ring are destroyed, not dropped. |
 | Shrine of Glass (`ShrineOfGlass`) | All items become glass | Your weapon, shovel, armor, headgear, boots and torch become their glass versions (a dagger becomes a Glass Dagger). Rings, charms, spells and holy water stay as they are. |
 | Shrine of Peace (`ShrineOfPeace`) | Lose items, gain health | One more heart container, and full health. Despite the hint, it takes none of your items. |
@@ -31,8 +32,8 @@ multiplayer games.
 | Shrine of Fire (`Sync_ShrineOfFire`) | Hit me with fire | Nothing. See [Fire](#fire). |
 
 The rewards are random: two shrines of the same kind give different items.
-What the blood, glass and obsidian weapons do: [weapons.md](./weapons.md#materials).
-The Blood, Glass and Obsidian Shovels: [digging.md](./digging.md#shovels).
+What the glass and obsidian weapons do: [weapons.md](./weapons.md#materials).
+The Glass and Obsidian Shovels: [digging.md](./digging.md#shovels).
 
 ## A row of three
 
@@ -71,5 +72,5 @@ of three.
 
 A bomb blast destroys a shrine. Each leaves one item where it stood, except
 the Shrine of Fire, which leaves its own tile empty and puts one item on each
-of the three tiles below it. The Shrine of Blood leaves a Crown of Thorns if
-unused and a Ring of Regeneration if used. What else a blast destroys: [bombs.md](./bombs.md#what-it-destroys).
+of the three tiles below it. Which item the Shrine of Blood leaves:
+[shrine-of-blood.md](./shrine-of-blood.md). What else a blast destroys: [bombs.md](./bombs.md#what-it-destroys).
