@@ -198,27 +198,43 @@ end, fixtures.repeated("idle", 4), {
 	end,
 })
 
+-- Seen on its first beat, a sleeper keeps acting however far the player goes:
+-- a Skeleton follows 5 tiles behind.
 scene("enemyStaysAwakeOnceWoken", 12, function()
-	local things = {
-		skeleton = fixtures.spawn("Skeleton", 2, 0),
-		bat = fixtures.spawn("Bat2", 1, 2),
-	}
-	things.moved = track(things)
-	return things
+	return fixtures.spawn("Skeleton", 2, 0)
 end, { "left", "left", "left", "left", "left", "left" }, {
-	[4] = function(things)
-		things.moved("bat", things.bat)
-	end,
-	[5] = function(things)
-		things.wandered = things.moved("bat", things.bat)
-	end,
-	[6] = function(things)
-		-- A bat's step can be blocked by another enemy, so allow either beat.
-		local wandered = things.moved("bat", things.bat) or things.wandered
-		assert(wandered, "the bat still wanders 5 and 6 tiles from the player")
-		assertAt(things.skeleton, -1, 0, "still following 5 tiles behind the player")
+	[6] = function(skeleton)
+		assert(skeleton.aggro.active, "woke for good")
+		assertAt(skeleton, -1, 0, "still following 5 tiles behind the player")
 	end,
 })
+
+-- A woken bat wanders on however far the player goes. A bat's first step is
+-- random, and one that lands on an unlit tile before the player has seen it
+-- never wakes for good, so the player waits a beat first: every tile a Bat2
+-- one tile diagonally away can step to is within the player's light (2.2
+-- tiles, with no torch). Then the player walks off, and each check counts the
+-- bat's steps from a tile more than 3 tiles from the player (who moves first
+-- in a beat), where only an awake bat acts.
+local batChecks = {}
+for index = 1, 7 do
+	batChecks[index] = function(things)
+		local bat, player = things.bat.position, fixtures.player().position
+		local from = things.from
+		if (from.x - player.x) ^ 2 + (from.y - player.y) ^ 2 > 9 and (bat.x ~= from.x or bat.y ~= from.y) then
+			things.farMoves = things.farMoves + 1
+		end
+		things.from = { x = bat.x, y = bat.y }
+		if index == 1 then
+			assert(things.bat.aggro.active, "seen on its first step, so woken for good")
+		elseif index == 7 then
+			assert(things.farMoves > 0, "the bat still wanders more than 3 tiles from the player")
+		end
+	end
+end
+scene("enemyBatStaysAwakeOnceWoken", 12, function()
+	return { bat = fixtures.spawn("Bat2", 1, 1), from = { x = 1, y = 1 }, farMoves = 0 }
+end, { "idle", "left", "left", "left", "left", "left", "left" }, batChecks)
 
 -- A sleeper that has never been seen acts only while the player is within 3
 -- tiles. Behind a wall along y = -1, a Skeleton follows the player west until
