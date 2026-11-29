@@ -64,12 +64,36 @@ let
         # Each claim test file backs the authored page it is named after, so a
         # change to that page runs it
         # (Docs/Adr/0008-claim-tests-run-only-when-their-page-changes.md).
+        # Each player page has one, except the pages listed here; the list
+        # only shrinks.
+        playerPagesWithoutClaimTests = [
+                "cadence"
+                "minibosses"
+                "monkeys"
+                "trapchest"
+                "wraith"
+        ];
         claimTestsLayout = pkgs.runCommand "cotn-claim-tests-layout" { } ''
                 status=0
                 for path in ${./ClaimTests}/*.lua; do
                         name=''${path##*/}
                         if [ ! -e "${../AuthoredDocs/Src}/''${name%.lua}.md" ]; then
                                 echo "Mods/ClaimTests/$name backs no page: AuthoredDocs/Src/''${name%.lua}.md does not exist" >&2
+                                status=1
+                        fi
+                done
+                exempt=" ${pkgs.lib.concatStringsSep " " playerPagesWithoutClaimTests} "
+                for path in ${../AuthoredDocs/Src}/*.md; do
+                        grep -q '^For players\.' "$path" || continue
+                        page=''${path##*/}
+                        page=''${page%.md}
+                        if [ -e "${./ClaimTests}/$page.lua" ]; then
+                                if [[ $exempt == *" $page "* ]]; then
+                                        echo "AuthoredDocs/Src/$page.md has claim tests now: drop it from playerPagesWithoutClaimTests in Mods/flake-module.nix" >&2
+                                        status=1
+                                fi
+                        elif [[ $exempt != *" $page "* ]]; then
+                                echo "AuthoredDocs/Src/$page.md is a player page with no claim tests: add Mods/ClaimTests/$page.lua" >&2
                                 status=1
                         fi
                 done

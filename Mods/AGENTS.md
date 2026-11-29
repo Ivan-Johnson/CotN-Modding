@@ -15,7 +15,8 @@ do not: each group's role and what it is coupled to.
   `tests.lua`.
 * `ClaimTests/`: the claim tests, with no gameplay code. `<page>.lua` backs
   `AuthoredDocs/Src/<page>.md` and nothing else; the `claim-tests-layout`
-  check requires the page. The test run never installs it beside a
+  check requires the page, and a claim test file for each player page
+  (`AuthoredDocs/AGENTS.md`, "Conventions"). The test run never installs it beside a
   code-test mod (ADR 0008).
 * `TestFramework/`: the test framework. `api.lua` holds the test contract
   and the `test-harness` channel's `run` and `stop` procedures,

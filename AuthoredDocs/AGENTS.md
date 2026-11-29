@@ -37,7 +37,10 @@ second derivation: `Docs/Adr/0002-*` at the repo root.
   assertion over it must match within a single line: `<h1>Home` matches where
   `<h1>Home</h1>` does not.
 * A player page is one with a line starting `For players.`; its claim tests
-  are in `Mods/ClaimTests/<page>.lua`, which backs no other page.
+  are in `Mods/ClaimTests/<page>.lua`, which backs no other page. The
+  `claim-tests-layout` check requires that file for every player page but
+  those `Mods/flake-module.nix` lists as still waiting for their tests. The
+  list only shrinks: the check also fails a listed page that has tests.
 * To document a game mechanic, use the `cotn-document-mechanic` skill.
 
 ## Glossary
