@@ -48,9 +48,10 @@ it as a regression test with real assertions.
   `*-tests.lua` (for example `HelloWorld/tests.lua`). Tests are selected by
   file basename, so no two mods may share one. Claim tests, which back a
   page's claims about the game, go in `Mods/ClaimTests/<page>.lua`, which the
-  run installs without the mods under test. Either guards the cross-mod
-  `require()` of `TestFramework.api` in a `pcall()`, since the framework may
-  not be loaded.
+  run installs without the mods under test. A mod under test guards its
+  `require()` of `TestFramework.api` in a `pcall()`, since players run it
+  without the framework. `ClaimTests` declares `TestFramework` as a
+  dependency in its `mod.json` and requires it directly.
 * A test must pass every time it plays. Whatever the fixed seed does not fix
   changes from run to run, such as what the game rolls during play: where a
   shopkeeper teleports, or where a skeleton runs once its head is knocked off.

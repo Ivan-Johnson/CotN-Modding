@@ -1,11 +1,7 @@
 local Object = require "necro.game.object.Object"
 local Tile = require "necro.game.tile.Tile"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, t = pcall(require, "TestFramework.steps")
-if not ok then
-	return
-end
+local t = require "TestFramework.steps"
 local fixtures = require "TestFramework.fixtures"
 
 -- Each test plays Cadence (12 health) in no-beat mode, from (0,0); "up" is

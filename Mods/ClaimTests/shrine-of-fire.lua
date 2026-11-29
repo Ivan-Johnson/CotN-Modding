@@ -1,8 +1,3 @@
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
 local fixtures = require "TestFramework.fixtures"
 
 -- Plays in no-beat mode on an open floor from (0,0), facing right, with the

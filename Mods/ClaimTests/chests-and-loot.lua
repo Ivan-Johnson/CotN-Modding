@@ -3,11 +3,7 @@ local Inventory = require "necro.game.item.Inventory"
 local ItemStorage = require "necro.game.item.ItemStorage"
 local Object = require "necro.game.object.Object"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Contents are sampled one container every few ticks: spawning many

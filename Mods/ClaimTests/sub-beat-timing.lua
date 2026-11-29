@@ -2,11 +2,7 @@ local Damage = require "necro.game.system.Damage"
 local Inventory = require "necro.game.item.Inventory"
 local Tile = require "necro.game.tile.Tile"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Each test plays a fixtures.timeline on an open arena, as Cadence on 1-1,

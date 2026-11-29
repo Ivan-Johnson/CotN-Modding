@@ -1,8 +1,4 @@
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Surveys the 24 regular levels of zone 5 from eight all-zones runs, the same

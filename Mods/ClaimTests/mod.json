@@ -5,7 +5,7 @@
 	"synchronyVersion": "4.2.1",
 	"description": "Live tests that back the claims in the authored docs, one script per page. Not intended for players.",
 	"author": "error 255",
-	"dependencies": {},
+	"dependencies": {"TestFramework": "0.1.0"},
 	"api": {"scriptPath":""},
 	"tags": [],
 	"name": "ClaimTests"

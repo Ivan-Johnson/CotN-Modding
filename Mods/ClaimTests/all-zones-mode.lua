@@ -3,11 +3,7 @@ local CurrentLevel = require "necro.game.level.CurrentLevel"
 local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Each test plays an all-zones run and reads the run's levels from its level

@@ -3,11 +3,7 @@ local Entities = require "system.game.Entities"
 local GameSession = require "necro.client.GameSession"
 local Tile = require "necro.game.tile.Tile"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Each scene plays Cadence in no-beat mode on an open floor, spawning Zombies

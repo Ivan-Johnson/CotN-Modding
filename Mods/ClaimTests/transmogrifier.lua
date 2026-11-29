@@ -5,11 +5,7 @@ local ItemBan = require "necro.game.item.ItemBan"
 local Move = require "necro.game.system.Move"
 local Object = require "necro.game.object.Object"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 local player = fixtures.player

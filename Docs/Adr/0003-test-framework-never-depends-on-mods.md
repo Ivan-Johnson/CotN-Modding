@@ -10,3 +10,6 @@ mod in its `mod.json`, so players need not install it.
 
 * The cross-mod `require()` is guarded by `pcall()`, so a mod's `tests.lua`
   quietly registers nothing when the framework is absent.
+* `ClaimTests` is not a mod under test and no player installs it, so it
+  declares `TestFramework` in its `mod.json` and requires it without a
+  `pcall()`.

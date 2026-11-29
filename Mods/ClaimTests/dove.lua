@@ -4,11 +4,7 @@ local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
 local Tile = require "necro.game.tile.Tile"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Each test plays Dove (Cadence where it shows the difference) in no-beat

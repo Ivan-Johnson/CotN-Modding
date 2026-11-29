@@ -4,11 +4,7 @@ local ExtraMode = require "necro.game.data.modifier.ExtraMode"
 local GameSession = require "necro.client.GameSession"
 local Music = require "necro.audio.Music"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 
 -- Each test reads the beat's length in seconds of music from the beatmap and
 -- checks the tempo in beats per minute. Music time is the song's own clock,

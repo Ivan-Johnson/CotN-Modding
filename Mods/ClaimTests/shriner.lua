@@ -2,11 +2,7 @@ local Entities = require "system.game.Entities"
 local Move = require "necro.game.system.Move"
 local ShrineGeneration = require "necro.game.level.ShrineGeneration"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Every test plays Cadence on a level whose secret room is forced to be the

@@ -6,11 +6,7 @@ local Object = require "necro.game.object.Object"
 local Tile = require "necro.game.tile.Tile"
 local Turn = require "necro.cycles.Turn"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Most traps act a moment after the step onto them, when their fuse

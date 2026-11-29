@@ -1,10 +1,6 @@
 local Entities = require "system.game.Entities"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Backs testing.md's "No-beat mode" section: no-beat mode runs two clocks.

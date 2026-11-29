@@ -3,11 +3,7 @@ local Entities = require "system.game.Entities"
 local GameSession = require "necro.client.GameSession"
 local Move = require "necro.game.system.Move"
 
--- Optional dependency on TestFramework; see HelloWorld/tests.lua.
-local ok, testsApi = pcall(require, "TestFramework.api")
-if not ok then
-	return
-end
+local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Each test plays Cadence with her dagger in no-beat mode on an open floor,

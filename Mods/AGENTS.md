@@ -13,9 +13,10 @@ do not: each group's role and what it is coupled to.
 
 * `HelloWorld/`: a minimal mod with gameplay code, and its code tests in
   `tests.lua`.
-* `ClaimTests/`: the claim tests, with no gameplay code. `<page>.lua` backs
-  `AuthoredDocs/Src/<page>.md` and nothing else; the `claim-tests-layout`
-  check requires the page, and a claim test file for each player page
+* `ClaimTests/`: the claim tests, with no gameplay code. Unlike a code-test
+  mod, it declares `TestFramework` in `mod.json` and requires it without a
+  `pcall()`. `<page>.lua` backs `AuthoredDocs/Src/<page>.md` and nothing
+  else; the `claim-tests-layout` check requires the page, and a claim test file for each player page
   (`AuthoredDocs/AGENTS.md`, "Conventions"). The test run never installs it beside a
   code-test mod (ADR 0008).
 * `TestFramework/`: the test framework. `api.lua` holds the test contract

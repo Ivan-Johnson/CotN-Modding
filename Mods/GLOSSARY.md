@@ -345,8 +345,8 @@ without the assertions that need the full sample (ADR 0008).
 _Avoid_: Statistical test, slow test
 
 **Test framework**:
-The **Mod** `TestFramework`, which mods optionally `require` to register
-**Code tests** and **Claim tests**, and which runs them. It never depends on a
+The **Mod** `TestFramework`, which mods `require` to register **Code tests**
+(optionally) and **Claim tests**, and which runs them. It never depends on a
 mod under test (ADR 0003).
 _Avoid_: Harness (the framework plus the runner, install scripts and flake
 files; ADR 0008)
