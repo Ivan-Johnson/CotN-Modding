@@ -9,11 +9,14 @@ local fixtures = require "TestFramework.fixtures"
 
 local scene = t.noBeat.scene
 
--- Records an idle, then a check that entity is at each position of path.
-local function idlesAlong(s, entity, path)
-	for _, position in ipairs(path) do
+-- Records, for each value in values, an idle and then a check that handle's
+-- field is that value; false skips the check.
+local function eachIdle(s, handle, field, values)
+	for _, value in ipairs(values) do
 		s.player.idle()
-		s.expect(entity, { position = position })
+		if value then
+			s.expect(handle, { [field] = value })
+		end
 	end
 end
 
@@ -40,7 +43,7 @@ end)
 scene("slimeBlueBounces", function(s)
 	local slime = s.spawn("Slime2", 3, 3)
 	for _ = 1, 2 do
-		idlesAlong(s, slime, { { 3, 4 }, { 3, 4 }, { 3, 3 }, { 3, 3 } })
+		eachIdle(s, slime, "position", { { 3, 4 }, { 3, 4 }, { 3, 3 }, { 3, 3 } })
 	end
 end)
 
@@ -48,7 +51,7 @@ end)
 scene("slimeOrangeCircles", function(s)
 	local slime = s.spawn("Slime3", 3, -4)
 	for _ = 1, 2 do
-		idlesAlong(s, slime, { { 4, -4 }, { 4, -3 }, { 3, -3 }, { 3, -4 } })
+		eachIdle(s, slime, "position", { { 4, -4 }, { 4, -3 }, { 3, -3 }, { 3, -4 } })
 	end
 end)
 
@@ -114,12 +117,7 @@ for caseName, case in pairs(START_CASES) do
 	scene("slimeStartAvoids" .. caseName, function(s)
 		s.later(Tile).setType(case.wall[1], case.wall[2], "StoneWall")
 		local slime = s.spawn(case.type, case.start[1], case.start[2])
-		for _, position in ipairs(case.path) do
-			s.player.idle()
-			if position then
-				s.expect(slime, { position = position })
-			end
-		end
+		eachIdle(s, slime, "position", case.path)
 	end)
 end
 
@@ -165,7 +163,7 @@ scene("slimeWaitsForAnEnemy", function(s)
 	s.player.idle(2)
 	s.expect(slime, { position = { 4, 4 } })
 	s.later(Object).delete(blocker)
-	idlesAlong(s, slime, { { 5, 4 }, { 5, 5 } })
+	eachIdle(s, slime, "position", { { 5, 4 }, { 5, 5 } })
 end)
 
 -- A Slime2 whose next move is onto the player hits for 2 on its beats instead,
@@ -175,10 +173,7 @@ scene("slimeBlueHitsThePlayerInItsPath", function(s)
 	s.player.idle(3)
 	s.expect(slime, { position = { 0, -1 } })
 	s.expect(s.player, { health = 10 })
-	s.player.idle()
-	s.expect(s.player, { health = 10 })
-	s.player.idle()
-	s.expect(s.player, { health = 8 })
+	eachIdle(s, s.player, "health", { 10, 8 })
 	s.player.left()
 	s.player.idle()
 	s.expect(slime, { position = { 0, 0 } })
@@ -192,10 +187,7 @@ scene("slimeOrangeHitsThePlayerInItsPath", function(s)
 	s.player.idle(2)
 	s.expect(slime, { position = { -1, 0 } })
 	s.expect(s.player, { health = 11 })
-	for _, health in ipairs({ 11, 10, 10, 9 }) do
-		s.player.idle()
-		s.expect(s.player, { health = health })
-	end
+	eachIdle(s, s.player, "health", { 11, 10, 10, 9 })
 end)
 
 -- Next to the player but with the player off its loop, a slime never hits.
