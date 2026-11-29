@@ -2,7 +2,6 @@ local Boss = require "necro.game.level.Boss"
 local CurrentLevel = require "necro.game.level.CurrentLevel"
 local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
-local Player = require "necro.game.character.Player"
 
 -- Optional dependency on TestFramework; see HelloWorld/tests.lua.
 local ok, testsApi = pcall(require, "TestFramework.api")
@@ -11,15 +10,11 @@ if not ok then
 end
 local fixtures = require "TestFramework.fixtures"
 
--- Each test starts an all-zones run itself, since the framework starts a
--- single-zone one, and reads the run's levels from the level sequence the
--- run generates. The dungeon seed is random per run, so the bosses differ
--- between runs.
+-- Each test plays an all-zones run and reads the run's levels from its level
+-- sequence. The dungeon seed is random per run, so the bosses differ between
+-- runs.
 
 local sequence
-event.levelSequenceUpdate.add("ClaimTestsAllZonesSequence", { order = "storyBosses", sequence = 10 }, function(ev)
-	sequence = ev.sequence
-end)
 
 local function itemNames()
 	local names = {}
@@ -31,7 +26,7 @@ local function itemNames()
 end
 
 local function whenOnLevel(number, andThen)
-	if CurrentLevel.isLoading() or CurrentLevel.getNumber() ~= number or CurrentLevel.getMode().id ~= "AllZones" then
+	if CurrentLevel.isLoading() or CurrentLevel.getNumber() ~= number then
 		testsApi.afterTicks(10, function()
 			whenOnLevel(number, andThen)
 		end)
@@ -40,25 +35,16 @@ local function whenOnLevel(number, andThen)
 	testsApi.afterTicks(300, andThen)
 end
 
-local function startAllZones(character, andThen)
-	Player.setCharacterType(1, character)
-	sequence = nil
-	testsApi.afterTicks(100, function()
-		GameSession.start({ mode = GameSession.Mode.AllZones })
-		testsApi.afterTicks(50, function()
-			whenOnLevel(1, andThen)
-		end)
-	end)
-end
-
 local function allZonesTest(name, character, check)
 	testsApi.registerTest({
 		name = name,
 		character = character,
+		levelGen = { type = "natural", mode = "AllZones" },
 		async = true,
 		timeoutTicks = 30000,
 		onLoad = function(_, finish)
-			startAllZones(character, function()
+			sequence = testsApi.levelSequence()
+			testsApi.afterTicks(300, function()
 				check(finish)
 			end)
 		end,

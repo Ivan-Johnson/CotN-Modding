@@ -62,7 +62,7 @@ local function tempoTest(name, fields, onLoad)
 	testsApi.registerTest({
 		name = name,
 		character = fields.character,
-		zone = fields.zone,
+		levelGen = { type = "natural", zone = fields.zone, extraMode = fields.extraMode },
 		async = true,
 		timeoutTicks = 30000,
 		onLoad = function(_, finish)
@@ -100,18 +100,4 @@ levelsTest("tempoBoltDoubles", { character = "Bolt" }, { 230 })
 levelsTest("tempoCodaDoubles", { character = "Coda" }, { 230 })
 levelsTest("tempoAriaKeepsCadences", { character = "Aria" }, { 115 })
 
--- The framework turns every extra mode off before each test; this one turns
--- its mode off too, so the game is left in no extra mode after the suite.
-tempoTest("tempoDoubleTempoModeDoubles", {}, function(finish)
-	ExtraMode.setActive(ExtraMode.Type.DOUBLE_TEMPO, true)
-	GameSession.start({ mode = GameSession.Mode.SingleZone })
-	-- Waits for the new session to replace the old one's level 1, which measure
-	-- would otherwise take for the new one's.
-	testsApi.afterTicks(1500, function()
-		measure(1, function(bpm)
-			ExtraMode.setActive(ExtraMode.Type.DOUBLE_TEMPO, false)
-			assertBpm("double tempo", bpm, 230)
-			finish()
-		end)
-	end)
-end)
+levelsTest("tempoDoubleTempoModeDoubles", { extraMode = ExtraMode.Type.DOUBLE_TEMPO }, { 230 })

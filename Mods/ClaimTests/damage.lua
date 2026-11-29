@@ -243,12 +243,6 @@ fixtures.scene({
 	name = "damageEnemiesHaveNoInvincibility",
 	actions = fixtures.repeated("right", 3),
 	setup = function()
-		local levelEnemies = 0
-		for entity in Entities.entitiesWithComponents({ "ai", "health" }) do
-			levelEnemies = levelEnemies + 1
-			assert(not hasComponent(entity, "invincibilityOnHit"), entity.name .. " has invincibility on hit")
-		end
-		assert(levelEnemies > 0, "the level has enemies")
 		local slime = fixtures.spawn("Slime", 1, 0)
 		setHealth(slime, 20)
 		return { slime = slime }
@@ -258,6 +252,19 @@ fixtures.scene({
 			assert(state.slime.health.health == 17, "three hits on three beats, slime at " .. state.slime.health.health)
 		end,
 	},
+})
+
+testsApi.registerTest({
+	name = "damageLevelEnemiesHaveNoInvincibility",
+	levelGen = { type = "natural" },
+	onLoad = function()
+		local levelEnemies = 0
+		for entity in Entities.entitiesWithComponents({ "ai", "health" }) do
+			levelEnemies = levelEnemies + 1
+			assert(not hasComponent(entity, "invincibilityOnHit"), entity.name .. " has invincibility on hit")
+		end
+		assert(levelEnemies > 0, "the level has enemies")
+	end,
 })
 
 -- Your hit: the weapon's damage, doubled by a lunge, then 1 more for each of

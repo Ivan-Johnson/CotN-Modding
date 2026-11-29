@@ -327,6 +327,7 @@ end)
 -- Enemies that come with the level carry the same amounts.
 testsApi.registerTest({
 	name = "coinNaturalEnemiesPayTheBaseGold",
+	levelGen = { type = "natural" },
 	onLoad = function()
 		local checked = 0
 		for entity in Entities.entitiesWithComponents({ "dropCurrencyOnDeath", "ai" }) do

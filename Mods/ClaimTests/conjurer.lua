@@ -1,7 +1,5 @@
-local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Currency = require "necro.game.item.Currency"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
 local Move = require "necro.game.system.Move"
 
@@ -12,26 +10,14 @@ if not ok then
 end
 local fixtures = require "TestFramework.fixtures"
 
--- Each test restarts the run with the first level's secret room forced to the
--- conjurer's (TravelRune6), then plays Cadence inside that room. Positions
+-- Each test plays a run with the first level's secret room forced to the
+-- conjurer's (TravelRune6), and plays Cadence inside that room. Positions
 -- are relative to the Conjurer; "up" is toward negative y. The conjured items
 -- are random, so the tests check their slot and place, not the item.
 
 local player = fixtures.player
 
-local force = false
-event.levelGenerate.add("ClaimTestsConjurerForce", { sequence = 7 }, function(ev)
-	if force and ev.options and ev.options.type == "Necro" then
-		ev.options.secretRoom = "TravelRune6"
-	end
-end)
-event.levelSequenceUpdate.add("ClaimTestsConjurerForceSeq", { order = "secretRooms", sequence = 10 }, function(ev)
-	if force then
-		for index, level in ipairs(ev.sequence) do
-			level.secretRoom = index == 1 and "TravelRune6" or nil
-		end
-	end
-end)
+local CONJURER_LEVEL = { type = "natural", secretRoom = "TravelRune6" }
 
 local function findKeeper()
 	for entity in Entities.entitiesWithComponents({ "secretShopkeeper" }) do
@@ -41,38 +27,10 @@ local function findKeeper()
 	end
 end
 
--- Restarts the run until the level has the conjurer's room, then calls
--- andThen(keeper). A start issued while the framework's own run is still
--- loading can be lost, so it is retried.
+-- Calls andThen(keeper) once the level has settled.
 local function withRoom(andThen)
-	force = true
-	local tries = 0
-	local function wait()
-		tries = tries + 1
-		if CurrentLevel.isLoading() then
-			testsApi.afterTicks(10, wait)
-			return
-		end
-		local keeper = findKeeper()
-		if not keeper then
-			if tries % 50 == 0 then
-				GameSession.start({ mode = GameSession.Mode.SingleZone })
-			end
-			if tries > 400 then
-				force = false
-				error("the level never got the conjurer's room")
-			end
-			testsApi.afterTicks(10, wait)
-			return
-		end
-		force = false
-		testsApi.afterTicks(100, function()
-			andThen(keeper)
-		end)
-	end
-	testsApi.afterTicks(10, function()
-		GameSession.start({ mode = GameSession.Mode.SingleZone })
-		testsApi.afterTicks(50, wait)
+	testsApi.afterTicks(100, function()
+		andThen(assert(findKeeper(), "the level has no conjurer's room"))
 	end)
 end
 
@@ -142,6 +100,7 @@ end
 local function roomScene(name, spec)
 	testsApi.registerTest({
 		name = name,
+		levelGen = CONJURER_LEVEL,
 		noBeat = true,
 		async = true,
 		timeoutTicks = 30000,
@@ -257,6 +216,7 @@ roomScene("conjurerConjuresOntoFloor", {
 -- after every purchase, across all the tiles.
 testsApi.registerTest({
 	name = "conjurerEachTileItsSlotPriceDoubles",
+	levelGen = CONJURER_LEVEL,
 	noBeat = true,
 	async = true,
 	timeoutTicks = 30000,
@@ -368,6 +328,7 @@ roomScene("conjurerBombKillsAndTilesStop", {
 -- stepping off it and back on takes you out of the room.
 testsApi.registerTest({
 	name = "conjurerRuneWaitsAfterPurchase",
+	levelGen = CONJURER_LEVEL,
 	async = true,
 	timeoutTicks = 30000,
 	onLoad = function(_, finish)

@@ -57,6 +57,17 @@ it as a regression test with real assertions.
   or assert only what holds every time. One pass does not show this, so before
   committing a new or changed test, pass its file in three rounds in a row:
   `nix run .#itj-impure-tests -- --repeat 3 --files <file>`.
+* Each test plays a run the framework starts for it, so nothing a test sets
+  up reaches the next (`Docs/Adr/0012-the-test-framework-owns-every-test-run.md`
+  at the repo root). Without a `levelGen` field a test plays the empty level:
+  border walls all round the player, with nothing else on the level. Carve a
+  floor with `fixtures.openArena` (as `fixtures.scene` does) and spawn what
+  the test needs. A test about the levels the game generates, such as
+  where stairs or shops go, sets `levelGen = { type = "natural" }`, and names
+  any seed, zone, floor, secret room or boss it needs there; `api.lua`
+  lists the fields. A test that plays several runs starts each with
+  `api.newRun`. A test that starts a run itself, or adds a `levelGenerate` or
+  `levelSequenceUpdate` handler, fails `nix flake check`.
 * Registering a name that is already registered replaces the earlier test: a
   reload can run a mod's load-time `registerTest()` calls again, and the
   replacement keeps each test running once. The entrypoint fails if a test
@@ -87,11 +98,7 @@ it as a regression test with real assertions.
   still exercises the survey code without waiting minutes for it.
   `fixtures.zoneCensus` and `fixtures.assertAllPresent` do this themselves.
 * To check what a zone's levels hold, survey them with `fixtures.zoneCensus`,
-  which generates the same set of seeded levels every time. A test that
-  wants other seeds than the fixed one sets them with
-  `api.setSeedOverride`: the framework's `levelGenerate` handler can run
-  after a test file's own, undoing its seed.
-  `Mods/ClaimTests/ghost.lua` is a worked example.
+  which generates the same set of seeded levels every time.
 * Played to the beat, `api.play` holds each input until the next beat is
   near, since an input sent a fixed number of ticks after the last drifts off
   the beat and, once early enough, counts as a missed beat: the player stays

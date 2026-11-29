@@ -130,9 +130,14 @@ local function besideStairs()
 	return miniboss, x, y
 end
 
-local function scene(name, body)
+-- Tests that need the first level's stairs and miniboss play the natural
+-- level; the others only leave the first level.
+local NATURAL = { type = "natural" }
+
+local function scene(name, body, levelGen)
 	testsApi.registerTest({
 		name = name,
+		levelGen = levelGen,
 		noBeat = true,
 		async = true,
 		timeoutTicks = 30000,
@@ -167,7 +172,7 @@ scene("stairsStartLockedUnderAMiniboss", function(finish)
 			finish()
 		end)
 	end)
-end)
+end, NATURAL)
 
 -- Standing on locked stairs does nothing; the miniboss's death unlocks them
 -- and takes a player standing there down with no further input.
@@ -183,7 +188,7 @@ scene("stairsUnlockWhenTheMinibossDies", function(finish)
 			end)
 		end)
 	end)
-end)
+end, NATURAL)
 
 -- Health, gold, the coin multiplier's chain and items carry down the stairs.
 scene("stairsKeepTheRunState", function(finish)
@@ -209,7 +214,7 @@ scene("stairsKeepTheRunState", function(finish)
 			end)
 		end)
 	end)
-end)
+end, NATURAL)
 
 -- A trapdoor drops the player to the next level, whatever the stairs' state,
 -- keeping health and gold but ending the chain; from 1-3 it drops to the boss
@@ -234,7 +239,7 @@ scene("trapdoorDropsToTheNextLevel", function(finish)
 			finish()
 		end)
 	end)
-end)
+end, NATURAL)
 
 scene("levelTrapdoorDropsFromThreeToTheBoss", function(finish)
 	goToLevel(2, function()

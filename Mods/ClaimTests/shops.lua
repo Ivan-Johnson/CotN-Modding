@@ -47,7 +47,7 @@ end
 for zone = 1, 5 do
 	testsApi.registerTest({
 		name = "shopLayoutZone" .. zone,
-		zone = zone,
+		levelGen = { type = "natural", zone = zone },
 		onLoad = function()
 			local keeper, wares = findShop()
 			local x, y = keeper.position.x, keeper.position.y
@@ -105,6 +105,8 @@ end
 local function shopScene(name, prepare, route, checks)
 	testsApi.registerTest({
 		name = name,
+		-- The test level's own shop.
+		levelGen = { type = "natural" },
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)

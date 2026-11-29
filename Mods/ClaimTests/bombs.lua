@@ -379,6 +379,7 @@ end
 local function shopScene(name, route, tail, checks)
 	testsApi.registerTest({
 		name = name,
+		levelGen = { type = "natural" },
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)

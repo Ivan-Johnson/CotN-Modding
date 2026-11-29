@@ -204,8 +204,8 @@ runPass() {
                 return 1
         fi
 
-        # A test that reports twice was queued twice, so the pass is not the
-        # single fixed-seed run the tests assume. Compare names, not whole
+        # A test that reports twice was queued twice, so the pass did not run
+        # each test once, as the tests assume. Compare names, not whole
         # lines: a test can fail, then pass.
         if [ -z "$resultLines" ]; then
                 echo "itj-impure-tests: the pass printed no PASS/FAIL lines" >&2

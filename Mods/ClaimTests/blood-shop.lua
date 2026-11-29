@@ -1,6 +1,5 @@
 local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
 local Move = require "necro.game.system.Move"
 
@@ -15,18 +14,13 @@ local player = fixtures.player
 local health = fixtures.health
 
 -- The fixed seed does not fix the level's secret room: the run's random seed
--- picks it, if any. So each test starts a fresh single-zone run whose 1-1
--- holds the blood shop: while `forcing` is set, the run's level sequence gets
--- the blood shop's travel rune. The run keeps the framework's fixed seed and
--- no-beat mode. The shop is a separate room of the level, so the tests
--- teleport the player in rather than walk through the travel rune, which
--- belongs to secret-shops.lua.
-local forcing = false
-event.levelSequenceUpdate.add("ClaimTestsBloodShopRoom", { order = "secretRooms", sequence = 20 }, function(ev)
-	if forcing and ev.sequence[1] then
-		ev.sequence[1].secretRoom = "TravelRune3"
-	end
-end)
+-- picks it, if any. So each test plays a single-zone run whose 1-1 has the
+-- blood shop's travel rune forced. The shop is a separate room of the level,
+-- so the tests teleport the player in rather than walk through the travel
+-- rune, which belongs to secret-shops.lua.
+local function bloodShopLevel(seed)
+	return { type = "natural", seed = seed, secretRoom = "TravelRune3" }
+end
 
 local function named(name)
 	local list = {}
@@ -59,28 +53,17 @@ local function healthCost(ware)
 	return priceTag(ware).priceTagCostHealth.cost
 end
 
--- Starts a run whose 1-1 has the blood shop, from runSeed if given, and calls
--- andThen once its shopkeeper has spawned.
-local function openBloodShop(runSeed, andThen)
-	forcing = true
-	if runSeed then
-		testsApi.setSeedOverride(function()
-			return runSeed
-		end)
-	end
-	testsApi.afterTicks(100, function()
-		GameSession.start({ mode = GameSession.Mode.SingleZone })
-		local function whenReady()
-			if CurrentLevel.isLoading() or #named("Shopkeeper2") < 1 then
-				testsApi.afterTicks(10, whenReady)
-				return
-			end
-			forcing = false
-			testsApi.setSeedOverride(nil)
-			testsApi.afterTicks(100, andThen)
+-- Calls andThen once the blood shopkeeper has spawned and the level has
+-- settled.
+local function whenShopOpen(andThen)
+	local function whenReady()
+		if CurrentLevel.isLoading() or #named("Shopkeeper2") < 1 then
+			testsApi.afterTicks(10, whenReady)
+			return
 		end
-		testsApi.afterTicks(50, whenReady)
-	end)
+		testsApi.afterTicks(100, andThen)
+	end
+	whenReady()
 end
 
 -- Registers a no-beat test that opens the blood shop, runs
@@ -92,11 +75,12 @@ end
 local function bloodShopScene(name, prepare, actions, checks)
 	testsApi.registerTest({
 		name = name,
+		levelGen = bloodShopLevel(),
 		async = true,
 		noBeat = true,
 		timeoutTicks = 30000,
 		onLoad = function(_, finish)
-			openBloodShop(nil, function()
+			whenShopOpen(function()
 						local shop = findShop()
 						shop.log = {}
 						local x, y = prepare(shop)
@@ -318,7 +302,7 @@ testsApi.registerTest({
 				finish()
 				return
 			end
-			openBloodShop(seeds[index], function()
+			testsApi.newRun(bloodShopLevel(seeds[index]), function()
 				local shop = findShop()
 				local names = {}
 				for slot = 1, 3 do

@@ -1,10 +1,7 @@
 local Boss = require "necro.game.level.Boss"
-local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
 local Object = require "necro.game.object.Object"
-local Player = require "necro.game.character.Player"
 local Tile = require "necro.game.tile.Tile"
 
 -- Optional dependency on TestFramework; see HelloWorld/tests.lua.
@@ -20,43 +17,6 @@ local fixtures = require "TestFramework.fixtures"
 -- (0,-17), and the first step onto y = -7 starts the fight.
 
 local THRONE_X, THRONE_Y = 0, -17
-
-local forceKingConga = false
-event.levelGenerate.add("ClaimTestsKingCongaBoss", {}, function(ev)
-	if forceKingConga and ev.options and ev.options.boss then
-		ev.options.boss = Boss.Type.KING_CONGA
-	end
-end)
-
--- Goes to level 4 as Cadence. A run keeps the character of the run before
--- it, so another character starts a new run first. A level change from the
--- first level takes effect late, so go through level 2 and poll.
-local function goToBossLevel(andThen)
-	forceKingConga = true
-	local restart = fixtures.player().name ~= "Cadence"
-	if restart then
-		Player.setCharacterType(1, "Cadence")
-		testsApi.afterTicks(100, function()
-			GameSession.start({ mode = GameSession.Mode.SingleZone })
-		end)
-	end
-	testsApi.afterTicks(restart and 800 or 1, function()
-		assert(fixtures.player().name == "Cadence", "playing as " .. fixtures.player().name)
-		GameSession.goToLevel(2)
-		testsApi.afterTicks(400, function()
-			GameSession.goToLevel(4)
-			local function whenLoaded()
-				if CurrentLevel.getNumber() ~= 4 then
-					testsApi.afterTicks(10, whenLoaded)
-					return
-				end
-				forceKingConga = false
-				testsApi.afterTicks(300, andThen)
-			end
-			whenLoaded()
-		end)
-	end)
-end
 
 local function each(test)
 	local list = {}
@@ -161,11 +121,12 @@ local function bossScene(name, prepare, actions, checks, after)
 	testsApi.registerTest({
 		name = name,
 		character = "Cadence",
+		levelGen = { type = "natural", floor = 4, boss = Boss.Type.KING_CONGA },
 		noBeat = true,
 		async = true,
 		timeoutTicks = 30000,
 		onLoad = function(_, finish)
-			goToBossLevel(function()
+			testsApi.afterTicks(300, function()
 				removeOtherEnemies()
 				fixtures.player().health.maxHealth = 100
 				fixtures.player().health.health = 100

@@ -1,10 +1,7 @@
-local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
 local Move = require "necro.game.system.Move"
 local Object = require "necro.game.object.Object"
-local Player = require "necro.game.character.Player"
 local Tile = require "necro.game.tile.Tile"
 
 -- Optional dependency on TestFramework; see HelloWorld/tests.lua.
@@ -15,59 +12,33 @@ end
 local fixtures = require "TestFramework.fixtures"
 
 --[[
-Each test starts its own runs, since a test needs a secret room on level 1 or
-many runs' level sequences. A run's sequence names each level's secret room
-as `secretRoom = "TravelRune<N>"`. To get a chosen room, a test sets `forced`
-and starts a single-zone run: the handler below then puts that room on level 1
-and no other. The level is still generated from the framework's fixed seed, so
-on it the cracked wall is at (-10,14) and the room's rune at (-19,-13).
+A test needs a secret room on level 1, or many runs' level sequences. A run's
+sequence names each level's secret room as `secretRoom = "TravelRune<N>"`. A
+test gets a chosen room on level 1, and on no other, from its levelGen
+(roomLevel below). The level is still generated from the framework's fixed
+seed, so on it the cracked wall is at (-10,14) and the room's rune at
+(-19,-13).
 ]]
 
 local sequence
-local forced
-local loaded = false
 
-event.levelSequenceUpdate.add("ClaimTestsSecretShopsForce", { order = "secretRooms", sequence = 10 }, function(ev)
-	if forced then
-		for index, level in ipairs(ev.sequence) do
-			level.secretRoom = index == 1 and forced or nil
-		end
-	end
-end)
+-- A single-zone levelGen with the given room on level 1.
+local function roomLevel(kind)
+	return { type = "natural", secretRoom = "TravelRune" .. kind }
+end
 
-event.levelSequenceUpdate.add("ClaimTestsSecretShopsSequence", { order = "markFinal", sequence = 10 }, function(ev)
-	sequence = ev.sequence
-end)
-
-event.levelLoad.add("ClaimTestsSecretShopsLoaded", { order = "extraEntities", sequence = 20 }, function()
-	loaded = true
-end)
-
--- Starts a run (options as for GameSession.start) and calls andThen once its
--- first level has loaded. A start made at once from onLoad is lost, so wait.
-local function startRun(options, andThen)
-	testsApi.afterTicks(100, function()
-		sequence = nil
-		loaded = false
-		GameSession.start(options)
-		local function poll()
-			if sequence == nil or not loaded or CurrentLevel.isLoading() then
-				testsApi.afterTicks(10, poll)
-				return
-			end
-			testsApi.afterTicks(20, andThen)
-		end
-		testsApi.afterTicks(30, poll)
+-- Starts a run from levelGen and calls andThen once its first level has
+-- loaded, with sequence set to the run's level sequence.
+local function startRun(levelGen, andThen)
+	testsApi.newRun(levelGen, function()
+		sequence = testsApi.levelSequence()
+		andThen()
 	end)
 end
 
--- A single-zone run with the given room on level 1.
-local function startWithRoom(kind, andThen)
-	forced = "TravelRune" .. kind
-	startRun({ mode = GameSession.Mode.SingleZone }, function()
-		forced = nil
-		andThen()
-	end)
+-- Calls andThen once the test's own level has settled.
+local function settled(andThen)
+	testsApi.afterTicks(20, andThen)
 end
 
 local function crackedTiles()
@@ -163,7 +134,7 @@ testsApi.registerTest({
 				finish()
 				return
 			end
-			startWithRoom(kind, function()
+			startRun(roomLevel(kind), function()
 				local room = ROOMS[kind]
 				local where = "TravelRune" .. kind
 				local cracked = crackedTiles()
@@ -216,7 +187,7 @@ testsApi.registerTest({
 		local perFloor = { 0, 0, 0 }
 		local kindFloors = {}
 		local function options()
-			return { mode = GameSession.Mode.SingleZone, zone = done % 5 + 1 }
+			return { type = "natural", zone = done % 5 + 1 }
 		end
 		local function check()
 			local seen = {}
@@ -262,6 +233,8 @@ testsApi.registerTest({
 	end,
 })
 
+local ALL_ZONES = { type = "natural", mode = "AllZones" }
+
 -- All Zones runs: one of each of the eight rooms, each on its own regular
 -- level, the blood shop on 1-1 or 1-2.
 testsApi.registerTest({
@@ -289,12 +262,12 @@ testsApi.registerTest({
 			assert(count == 8, "run " .. done .. ": rooms " .. count)
 			done = done + 1
 			if done < runs then
-				startRun({ mode = GameSession.Mode.AllZones }, check)
+				startRun(ALL_ZONES, check)
 			else
 				finish()
 			end
 		end
-		startRun({ mode = GameSession.Mode.AllZones }, check)
+		startRun(ALL_ZONES, check)
 	end,
 })
 
@@ -305,10 +278,11 @@ testsApi.registerTest({
 for _, kind in ipairs({ 6, 7 }) do
 	testsApi.registerTest({
 		name = "secretShopsTravelRune" .. kind,
+		levelGen = roomLevel(kind),
 		async = true,
 		timeoutTicks = 60000,
 		onLoad = function(_, finish)
-			startWithRoom(kind, function()
+			settled(function()
 				local entrance, inner = runes()
 				local ex, ey = entrance.position.x, entrance.position.y
 				local ix, iy = inner.position.x, inner.position.y
@@ -399,11 +373,12 @@ for _, case in ipairs({ { 2, "left" }, { 2, "idle" }, { 4, "left" }, { 5, "left"
 	local kind, first = case[1], case[2]
 	testsApi.registerTest({
 		name = "secretShopsCrackedWallShovelAndBomb" .. kind .. first,
+		levelGen = roomLevel(kind),
 		async = true,
 		noBeat = true,
 		timeoutTicks = 60000,
 		onLoad = function(_, finish)
-			startWithRoom(kind, function()
+			settled(function()
 				local wall = ROOMS[kind].wall
 				local _, inner = runes()
 				local ix, iy = inner.position.x, inner.position.y
@@ -445,45 +420,39 @@ for _, case in ipairs({ { 2, "left" }, { 2, "idle" }, { 4, "left" }, { 5, "left"
 end
 
 -- Some characters never meet some rooms: in their All Zones runs the banned
--- rooms are missing and every other room appears once.
+-- rooms are missing and every other room appears once. Three runs each.
 local BANS = { Aria = { 3, 5 }, Coda = { 3, 5 }, Dove = { 2 }, Monk = { 8 } }
-testsApi.registerTest({
-	name = "secretShopsCharacterBans",
-	async = true,
-	timeoutTicks = 200000,
-	onLoad = function(_, finish)
-		local queue = {}
-		for character, banned in pairs(BANS) do
-			for _ = 1, 3 do
-				queue[#queue + 1] = { character = character, banned = banned }
-			end
-		end
-		local index = 0
-		local function nextRun()
-			index = index + 1
-			local entry = queue[index]
-			if not entry then
-				Player.setCharacterType(1, "Cadence")
-				finish()
-				return
-			end
-			Player.setCharacterType(1, entry.character)
-			startRun({ mode = GameSession.Mode.AllZones }, function()
-				local seen = {}
-				local count = 0
-				for _, level in ipairs(sequence) do
-					if level.secretRoom then
-						seen[level.secretRoom] = true
-						count = count + 1
+for character, banned in pairs(BANS) do
+	testsApi.registerTest({
+		name = "secretShopsCharacterBans" .. character,
+		character = character,
+		async = true,
+		timeoutTicks = 60000,
+		onLoad = function(_, finish)
+			local runs = 0
+			local function nextRun()
+				runs = runs + 1
+				if runs > 3 then
+					finish()
+					return
+				end
+				startRun(ALL_ZONES, function()
+					local seen = {}
+					local count = 0
+					for _, level in ipairs(sequence) do
+						if level.secretRoom then
+							seen[level.secretRoom] = true
+							count = count + 1
+						end
 					end
-				end
-				for _, kind in ipairs(entry.banned) do
-					assert(not seen["TravelRune" .. kind], entry.character .. " got TravelRune" .. kind)
-				end
-				assert(count == 8 - #entry.banned, entry.character .. ": rooms " .. count)
-				nextRun()
-			end)
-		end
-		nextRun()
-	end,
-})
+					for _, kind in ipairs(banned) do
+						assert(not seen["TravelRune" .. kind], character .. " got TravelRune" .. kind)
+					end
+					assert(count == 8 - #banned, character .. ": rooms " .. count)
+					nextRun()
+				end)
+			end
+			nextRun()
+		end,
+	})
+end

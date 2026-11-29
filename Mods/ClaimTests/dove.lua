@@ -41,13 +41,15 @@ local function goldPiles()
 end
 
 -- Like fixtures.scene, but as spec.character (default Dove), keeping the
--- level's enemies of type spec.keepType. checks[#actions + 1], if given, runs
--- spec.lateTicks after the last action settles.
+-- level's enemies of type spec.keepType (which needs a natural
+-- spec.levelGen). checks[#actions + 1], if given, runs spec.lateTicks after
+-- the last action settles.
 local function scene(spec)
 	local checks = spec.checks
 	testsApi.registerTest({
 		name = spec.name,
 		character = spec.character or "Dove",
+		levelGen = spec.levelGen,
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)
@@ -193,6 +195,8 @@ local function lockedStairs(character, opens)
 	scene({
 		name = "lockedStairs" .. character,
 		character = character,
+		-- The miniboss and the stairs it locks come from the generated level.
+		levelGen = { type = "natural" },
 		keepType = "Minotaur",
 		lateTicks = 2500,
 		setup = function()
@@ -264,7 +268,7 @@ for zone = 1, 5 do
 	testsApi.registerTest({
 		name = "doveLevelBans" .. zone,
 		character = "Dove",
-		zone = zone,
+		levelGen = { type = "natural", zone = zone },
 		onLoad = function()
 			for entity in Entities.entitiesWithComponents({ "position" }) do
 				assert(not isBanned(entity.name), "zone " .. zone .. " has a " .. entity.name)

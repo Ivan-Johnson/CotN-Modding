@@ -267,6 +267,8 @@ end, idles("idle", 8), {
 local function naturalSlimes(name, level, checks)
 	testsApi.registerTest({
 		name = name,
+		-- Level 1's own slimes; a later level is natural once reached.
+		levelGen = level == 1 and { type = "natural" } or nil,
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)

@@ -1,6 +1,8 @@
 local CurrentLevel = require "necro.game.level.CurrentLevel"
+local Entities = require "system.game.Entities"
 local Map = require "necro.game.object.Map"
 local Music = require "necro.audio.Music"
+local Tile = require "necro.game.tile.Tile"
 
 local api = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
@@ -43,6 +45,133 @@ api.registerTest({
 	onLoad = function(fixedSeed)
 		api.observe("seed", fixedSeed)
 		assert(CurrentLevel.getSeed() == fixedSeed, "the level was not generated from the fixed seed")
+	end,
+})
+
+-- Without a levelGen, a test plays the empty level: every tile LevelBorder
+-- but the player's Floor, and no entity but the player and what it holds.
+api.registerTest({
+	name = "emptyLevelHoldsOnlyThePlayer",
+	onLoad = function()
+		local player = fixtures.player()
+		local x0, y0, width, height = Tile.getLevelBounds()
+		local others = {}
+		for y = y0, y0 + height - 1 do
+			for x = x0, x0 + width - 1 do
+				local name = fixtures.tileName(x, y)
+				local expected = (x == player.position.x and y == player.position.y) and "Floor" or "LevelBorder"
+				if name ~= expected then
+					others[#others + 1] = string.format("%s@%d,%d", name, x, y)
+				end
+			end
+		end
+		assert(#others == 0, "tiles: " .. table.concat(others, " ", 1, math.min(#others, 10)))
+		for entity in Entities.entitiesWithComponents({ "position" }) do
+			local held = entity.item and entity.item.holder == player.id
+			assert(entity.id == player.id or held, "an entity was left: " .. entity.name)
+		end
+		assert(CurrentLevel.getNumber() == 1, "on level " .. CurrentLevel.getNumber())
+	end,
+})
+
+-- The player lives on the empty level, and walks the floor openArena carves.
+api.registerTest({
+	name = "emptyLevelIsPlayable",
+	noBeat = true,
+	async = true,
+	onLoad = function(_, finish)
+		local health = fixtures.health()
+		api.play({ "idle", "idle" }, nil, function()
+			assert(fixtures.health() == health, "the player lost health on the empty level")
+			fixtures.openArena(2)
+			fixtures.movePlayer(2, 2)
+			fixtures.assertAt(fixtures.player(), 2, 2, "movePlayer")
+			api.play({ "left", "up" }, nil, function()
+				fixtures.assertAt(fixtures.player(), 1, 1, "walking the carved floor")
+				finish()
+			end)
+		end)
+	end,
+})
+
+-- A natural levelGen plays the generated level, from the fixed seed.
+api.registerTest({
+	name = "naturalLevelIsGenerated",
+	levelGen = { type = "natural" },
+	onLoad = function(fixedSeed)
+		local x0, y0, width, height = Tile.getLevelBounds()
+		local floors = 0
+		for y = y0, y0 + height - 1 do
+			for x = x0, x0 + width - 1 do
+				local info = Tile.getInfo(x, y)
+				if info and info.isFloor then
+					floors = floors + 1
+				end
+			end
+		end
+		api.observe("floors", floors)
+		assert(floors > 50, "only " .. floors .. " floor tiles")
+		assert(CurrentLevel.getSeed() == fixedSeed, "the level was not generated from the fixed seed")
+	end,
+})
+
+api.registerTest({
+	name = "levelGenStartsOnItsFloor",
+	levelGen = { type = "natural", zone = 2, floor = 3 },
+	onLoad = function()
+		assert(CurrentLevel.getNumber() == 3, "on level " .. CurrentLevel.getNumber())
+		assert(CurrentLevel.getZone() == 2, "in zone " .. CurrentLevel.getZone())
+	end,
+})
+
+-- secretRoom forces the run's first level's secret room, here the arena.
+api.registerTest({
+	name = "levelGenForcesSecretRoom",
+	levelGen = { type = "natural", secretRoom = "TravelRune2" },
+	onLoad = function()
+		local runes = 0
+		for entity in Entities.entitiesWithComponents({ "trapTravel" }) do
+			if entity.name == "TravelRune2" then
+				runes = runes + 1
+			end
+		end
+		assert(runes == 2, runes .. " arena runes")
+		assert(api.levelSequence()[1].secretRoom == "TravelRune2", "the sequence lacks the arena")
+	end,
+})
+
+-- A levelGen ends with its test, even one that times out: the next test's
+-- level comes from the fixed seed again.
+local OTHER_SEED = 777
+api.registerTest({
+	name = "levelGenSeedTimesOut",
+	levelGen = { type = "natural", seed = OTHER_SEED },
+	expectFail = true,
+	async = true,
+	timeoutTicks = 300,
+	onLoad = function()
+		api.observe("seed", CurrentLevel.getSeed())
+	end,
+})
+
+api.registerTest({
+	name = "levelGenSeedEndsWithItsTest",
+	levelGen = { type = "natural" },
+	onLoad = function(fixedSeed)
+		assert(CurrentLevel.getSeed() == fixedSeed, "the level came from seed " .. CurrentLevel.getSeed())
+	end,
+})
+
+-- newRun starts a run of the test's own, from its levelGen.
+api.registerTest({
+	name = "newRunStartsARun",
+	async = true,
+	onLoad = function(_, finish)
+		api.newRun({ type = "natural", seed = OTHER_SEED }, function()
+			assert(CurrentLevel.getSeed() == OTHER_SEED, "the run came from seed " .. CurrentLevel.getSeed())
+			assert(CurrentLevel.getNumber() == 1, "on level " .. CurrentLevel.getNumber())
+			finish()
+		end)
 	end,
 })
 

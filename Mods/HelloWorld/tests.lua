@@ -15,6 +15,7 @@ end
 
 testsApi.registerTest({
 	name = "appleSpawnsOnStairs",
+	levelGen = { type = "natural" },
 	onLoad = function(fixedSeed)
 		assert(CurrentLevel.getSeed() == fixedSeed, string.format(
 			"expected level seed %d, got %s", fixedSeed, tostring(CurrentLevel.getSeed())))

@@ -1,8 +1,6 @@
 local Currency = require "necro.game.item.Currency"
-local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Damage = require "necro.game.system.Damage"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Marker = require "necro.game.tile.Marker"
 local Move = require "necro.game.system.Move"
 local Tile = require "necro.game.tile.Tile"
@@ -17,17 +15,11 @@ local fixtures = require "TestFramework.fixtures"
 local player = fixtures.player
 
 -- The fixed seed does not fix the level's secret room: the run's random seed
--- picks it, if any. So a test restarts the run with the first level's secret
--- room set to the arena (TravelRune2) in the level sequence, after the game
--- has picked its own. Only withArena sets the flag, and the first sequence
--- built clears it, so no other file's run gets the arena.
-local forceArena = false
-event.levelSequenceUpdate.add("ClaimTestsArenaForce", { order = "secretRooms", sequence = 10 }, function(ev)
-	if forceArena and ev.sequence[1] then
-		forceArena = false
-		ev.sequence[1].secretRoom = "TravelRune2"
-	end
-end)
+-- picks it, if any. So each test's run has the arena (TravelRune2) forced
+-- onto its first level.
+local function arenaLevel(zone)
+	return { type = "natural", zone = zone, secretRoom = "TravelRune2" }
+end
 
 -- The arena's two runes: the one on the room's floor, and the one under the
 -- cracked wall in the level.
@@ -45,23 +37,13 @@ local function runes()
 	return room, entrance
 end
 
--- Restarts the run with the arena forced, then calls andThen(room, entrance)
--- with its two runes.
+-- Calls andThen(room, entrance) with the arena's two runes, once the level
+-- has settled.
 local function withArena(andThen)
-	forceArena = true
-	local function wait()
-		local room = not CurrentLevel.isLoading() and runes()
-		if not room then
-			testsApi.afterTicks(10, wait)
-			return
-		end
-		testsApi.afterTicks(100, function()
-			andThen(runes())
-		end)
-	end
-	testsApi.afterTicks(10, function()
-		GameSession.start({ mode = GameSession.Mode.SingleZone })
-		testsApi.afterTicks(50, wait)
+	testsApi.afterTicks(100, function()
+		local room, entrance = runes()
+		assert(room and entrance, "the level has no arena")
+		andThen(room, entrance)
 	end)
 end
 
@@ -158,7 +140,7 @@ end
 for _, zone in ipairs({ 1, 3 }) do
 	testsApi.registerTest({
 		name = "arenaRoomZone" .. zone,
-		zone = zone,
+		levelGen = arenaLevel(zone),
 		async = true,
 		noBeat = true,
 		timeoutTicks = 30000,
@@ -194,6 +176,7 @@ end
 -- fight: four enemies, one of the three groups, appear in the room.
 testsApi.registerTest({
 	name = "arenaTakingAnItemStartsTheFight",
+	levelGen = arenaLevel(),
 	async = true,
 	noBeat = true,
 	timeoutTicks = 30000,
@@ -230,6 +213,7 @@ testsApi.registerTest({
 -- the rune's end, and the rune moves to stay second from that end.
 testsApi.registerTest({
 	name = "arenaFightEnds",
+	levelGen = arenaLevel(),
 	async = true,
 	noBeat = true,
 	timeoutTicks = 30000,
@@ -269,6 +253,7 @@ testsApi.registerTest({
 -- miniboss during the fight unlocks them.
 testsApi.registerTest({
 	name = "arenaFightLeavesStairsToTheMiniboss",
+	levelGen = arenaLevel(),
 	async = true,
 	noBeat = true,
 	timeoutTicks = 30000,
@@ -308,6 +293,7 @@ end
 -- never during it.
 testsApi.registerTest({
 	name = "arenaRuneIsShutDuringTheFight",
+	levelGen = arenaLevel(),
 	async = true,
 	timeoutTicks = 60000,
 	onLoad = function(_, finish)

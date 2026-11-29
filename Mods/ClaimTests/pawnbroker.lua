@@ -1,6 +1,5 @@
 local Currency = require "necro.game.item.Currency"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
 local Move = require "necro.game.system.Move"
 
@@ -13,29 +12,9 @@ local fixtures = require "TestFramework.fixtures"
 
 local player = fixtures.player
 
--- Each test restarts its run with the pawnbroker's room (TravelRune8) forced
--- onto the first level, then teleports the player into the room. Positions
+-- Each test's run has the pawnbroker's room (TravelRune8) forced onto the
+-- first level, and the test teleports the player into the room. Positions
 -- below are offsets from the Pawnbroker, y growing downward.
-
-local forcePawnbroker = false
-event.levelSequenceUpdate.add("ClaimTestsPawnbrokerForce", { order = "secretRooms", sequence = 10 }, function(ev)
-	if forcePawnbroker then
-		for _, level in ipairs(ev.sequence) do
-			level.secretRoom = "TravelRune8"
-		end
-	end
-end)
-
-event.levelGenerate.add("ClaimTestsPawnbrokerForceLevel", { sequence = 7 }, function(ev)
-	if forcePawnbroker and ev.options and ev.options.type == "Necro" then
-		ev.options.secretRoom = "TravelRune8"
-	end
-end)
-
-local levelLoads = 0
-event.levelLoad.add("ClaimTestsPawnbrokerLoads", { order = "extraEntities", sequence = 21 }, function()
-	levelLoads = levelLoads + 1
-end)
 
 local function findKeeper()
 	for entity in Entities.entitiesWithComponents({ "position" }) do
@@ -45,42 +24,12 @@ local function findKeeper()
 	end
 end
 
--- Restarts the run with the pawnbroker's room on the level, then calls
--- andThen(keeper).
+-- Calls andThen(keeper) once the level has settled: an input right after a
+-- load can be lost.
 local function withPawnbroker(andThen)
-	forcePawnbroker = true
-	-- Counted from the restart, not from onLoad: the test level's own load
-	-- reaches the counter after onLoad runs, and the run's random seed can
-	-- give that level a Pawnbroker of its own.
-	local loadsBefore
-	testsApi.afterTicks(30, function()
-		loadsBefore = levelLoads
-		GameSession.start({ mode = GameSession.Mode.SingleZone })
+	testsApi.afterTicks(100, function()
+		andThen(assert(findKeeper(), "the level has no Pawnbroker"))
 	end)
-	local tries = 0
-	local function poll()
-		tries = tries + 1
-		local keeper = levelLoads > loadsBefore and findKeeper()
-		if keeper and player() then
-			-- Act only once no further level load follows: an input right
-			-- after a load can be lost, and a second load would undo the setup.
-			local loadsSeen = levelLoads
-			testsApi.afterTicks(60, function()
-				if levelLoads ~= loadsSeen or not Entities.entityExists(keeper.id) then
-					poll()
-					return
-				end
-				forcePawnbroker = false
-				andThen(keeper)
-			end)
-		elseif tries > 60 then
-			forcePawnbroker = false
-			error("the forced run has no Pawnbroker")
-		else
-			testsApi.afterTicks(50, poll)
-		end
-	end
-	testsApi.afterTicks(50, poll)
 end
 
 local function gold()
@@ -131,7 +80,7 @@ an attack on the adjacent Pawnbroker, or idle if he is not adjacent.
 local function pawnScene(spec)
 	testsApi.registerTest({
 		name = spec.name,
-		zone = spec.zone,
+		levelGen = { type = "natural", zone = spec.zone, secretRoom = "TravelRune8" },
 		async = true,
 		noBeat = true,
 		timeoutTicks = 20000,

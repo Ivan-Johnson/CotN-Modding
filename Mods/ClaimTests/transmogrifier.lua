@@ -1,6 +1,5 @@
 local Currency = require "necro.game.item.Currency"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
 local ItemBan = require "necro.game.item.ItemBan"
 local Move = require "necro.game.system.Move"
@@ -19,17 +18,9 @@ local function gold()
 	return Currency.get(player(), Currency.Type.GOLD)
 end
 
--- The fixed seed does not fix the level's secret room: the run's random seed
--- picks it, if any. So a test restarts the run with the Transmogrifier's room
--- forced onto the first floor.
-local forcing = false
-event.levelSequenceUpdate.add("ClaimTestsTransmogrifierForce", { order = "secretRooms", sequence = 10 }, function(ev)
-	if forcing then
-		for index, level in ipairs(ev.sequence) do
-			level.secretRoom = index == 1 and "TravelRune1" or nil
-		end
-	end
-end)
+-- The fixed seed does not fix the level's secret room, so a test's levelGen
+-- forces the Transmogrifier's room onto the first floor.
+local ROOM_LEVEL = { type = "natural", secretRoom = "TravelRune1" }
 
 local function findKeeper()
 	for entity in Entities.entitiesWithComponents({ "secretShopkeeper" }) do
@@ -39,20 +30,13 @@ local function findKeeper()
 	end
 end
 
--- Restarts the run (in the given zone, default 1) with the room on the first
--- floor, then calls andThen(keeper).
-local function withRoom(zone, andThen)
-	forcing = true
-	-- GameSession.start is ignored while the framework's level load runs.
-	testsApi.afterTicks(5, function()
-		GameSession.start({ mode = GameSession.Mode.SingleZone, zone = zone })
-	end)
+-- Calls andThen(keeper) once the room's Transmogrifier is there.
+local function withRoom(andThen)
 	local tries = 0
 	local function poll()
 		tries = tries + 1
 		local keeper = findKeeper()
 		if keeper and player() then
-			forcing = false
 			player().health.maxHealth = 300
 			player().health.health = 300
 			andThen(keeper)
@@ -153,10 +137,11 @@ end
 -- rune 3 tiles below him, which leads to a cracked stone wall in the level. His label states his price.
 testsApi.registerTest({
 	name = "transmogrifierRoomLayout",
+	levelGen = ROOM_LEVEL,
 	async = true,
 	noBeat = true,
 	onLoad = function(_, finish)
-		withRoom(nil, function(keeper)
+		withRoom(function(keeper)
 			local kx, ky = keeper.position.x, keeper.position.y
 			for dy = -4, 5 do
 				for dx = -3, 3 do
@@ -200,10 +185,11 @@ testsApi.registerTest({
 -- starts at 10 and doubles after each use, whichever tile.
 testsApi.registerTest({
 	name = "transmogrifierEverySlot",
+	levelGen = ROOM_LEVEL,
 	async = true,
 	noBeat = true,
 	onLoad = function(_, finish)
-		withRoom(nil, function(keeper)
+		withRoom(function(keeper)
 			assert(cost(keeper) == 10, "the first use costs 10, got " .. cost(keeper))
 			local index = 0
 			local function nextSlot()
@@ -230,10 +216,11 @@ testsApi.registerTest({
 -- the step fails and nothing is spent.
 testsApi.registerTest({
 	name = "transmogrifierNeedsPriceAndItem",
+	levelGen = ROOM_LEVEL,
 	async = true,
 	noBeat = true,
 	onLoad = function(_, finish)
-		withRoom(nil, function(keeper)
+		withRoom(function(keeper)
 			stepOnto(keeper, "weapon", cost(keeper) - 1, function(short)
 				fixtures.assertAt(player(), short.x, short.y, "one gold short: the step fails")
 				assert(gold() == short.gold, "one gold short: nothing spent")
@@ -258,11 +245,12 @@ testsApi.registerTest({
 -- The new item is never the starting Dagger or Shovel.
 testsApi.registerTest({
 	name = "transmogrifierNeverGivesStartingKit",
+	levelGen = ROOM_LEVEL,
 	async = true,
 	noBeat = true,
 	timeoutTicks = 40000,
 	onLoad = function(_, finish)
-		withRoom(nil, function(keeper)
+		withRoom(function(keeper)
 			local trial = 0
 			local function nextTrial()
 				trial = trial + 1
@@ -291,10 +279,11 @@ testsApi.registerTest({
 for zone = 1, 5 do
 	testsApi.registerTest({
 		name = "transmogrifierPriceZone" .. zone,
+		levelGen = { type = "natural", zone = zone, secretRoom = "TravelRune1" },
 		async = true,
 		noBeat = true,
 		onLoad = function(_, finish)
-			withRoom(zone, function(keeper)
+			withRoom(function(keeper)
 				stepOnto(keeper, "weapon", 1000, function(before)
 					assert(before.cost == 10, "zone " .. zone .. ": the first use costs 10, got " .. before.cost)
 					assertTransmogrified(keeper, "weapon", before)
@@ -309,10 +298,11 @@ end
 -- below his tiles leave him unhurt and unprovoked.
 testsApi.registerTest({
 	name = "transmogrifierOutOfReach",
+	levelGen = ROOM_LEVEL,
 	async = true,
 	noBeat = true,
 	onLoad = function(_, finish)
-		withRoom(nil, function(keeper)
+		withRoom(function(keeper)
 			local kx, ky = keeper.position.x, keeper.position.y
 			Inventory.grant("WeaponSpear", player())
 			Inventory.grant("Bomb", player())

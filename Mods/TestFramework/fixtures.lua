@@ -3,6 +3,7 @@ local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
 local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
+local Move = require "necro.game.system.Move"
 local Music = require "necro.audio.Music"
 local Object = require "necro.game.object.Object"
 local Player = require "necro.game.character.Player"
@@ -70,6 +71,12 @@ local function openArena(radius, keepType)
 	deleteAll(doomed)
 end
 
+-- Moves the player to tile (x, y), which must be floor: on the empty level
+-- that is a tile the test has carved.
+local function movePlayer(x, y)
+	Move.absolute(player(), x, y, Move.Type.TELEPORT)
+end
+
 -- Spawns at absolute tile coordinates. Spawned outside a turn, an entity would
 -- stay invulnerable until the next turn, unlike the enemies a level starts with.
 -- A Ghost spawned here stays frozen until the player's next move to a new tile.
@@ -115,8 +122,9 @@ local function countOnce(counts, seen, name)
 end
 
 --[[
-Surveys the regular levels (floors 1 to 3) of one zone as Cadence, over
-`runs` runs with different seeds, and calls andThen(census). The runs are
+Surveys the regular levels (floors 1 to 3) of one zone, over `runs` runs
+with different seeds, each started with api.newRun, and calls
+andThen(census). The runs are
 all-zones runs, or single-zone runs if singleZone is set (zone 1 only):
 census.levels is the number of levels surveyed, and census.tiles and
 census.entities map each tile and entity type name to the number of those
@@ -127,7 +135,8 @@ local function zoneCensus(zone, runs, singleZone, andThen)
 	if testsApi.smallSample() then
 		runs = 1
 	end
-	local mode = singleZone and GameSession.Mode.SingleZone or GameSession.Mode.AllZones
+	local modeName = singleZone and "SingleZone" or "AllZones"
+	local mode = GameSession.Mode[modeName]
 	local census = { levels = 0, tiles = {}, entities = {} }
 	local run, floor = 0, 3
 	local function surveyLevel()
@@ -165,22 +174,22 @@ local function zoneCensus(zone, runs, singleZone, andThen)
 		run = run + 1
 		floor = 1
 		if run > runs then
-			testsApi.setSeedOverride(nil)
 			andThen(census)
 			return
 		end
 		-- Each run gets different levels, the same ones every time.
 		local runSeed = 1000003 * run
-		testsApi.setSeedOverride(function(options)
-			return runSeed + (options.number or 0) * 7919
-		end)
-		GameSession.start({ mode = mode })
-		testsApi.afterTicks(50, function()
+		testsApi.newRun({
+			type = "natural",
+			mode = modeName,
+			seed = function(options)
+				return runSeed + (options.number or 0) * 7919
+			end,
+		}, function()
 			whenOnLevel(mode, 1, goToFloor)
 		end)
 	end
-	Player.setCharacterType(PLAYER_ID, "Cadence")
-	testsApi.afterTicks(100, nextLevel)
+	nextLevel()
 end
 
 -- Asserts that each of names is a key of counts, such as a zoneCensus map.
@@ -423,7 +432,7 @@ Registers a no-beat test that plays actions on an open arena. Fields:
   name, actions (list of action names), checks ({[index] = function(state, resolved)},
   run after the action at that index settles);
   radius (default 10): passed to openArena;
-  character (string?): the test's character, as in api.lua's test table;
+  character (string?), levelGen (table?): as in api.lua's test table;
   prepare (function?): runs after openArena and before setup, e.g. to spawn
     something or change the player;
   spawn ({typeName, x, y}?): spawns that entity next, as spawn above does;
@@ -441,6 +450,7 @@ local function scene(spec)
 		mod = mod,
 		source = source,
 		character = spec.character,
+		levelGen = spec.levelGen,
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)
@@ -471,6 +481,7 @@ return {
 	health = health,
 	itemsAt = itemsAt,
 	itemsNear = itemsNear,
+	movePlayer = movePlayer,
 	openArena = openArena,
 	player = player,
 	repeated = repeated,

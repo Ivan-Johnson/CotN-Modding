@@ -66,7 +66,8 @@ local FUSE_TIMEOUT_TICKS = 3000
 local ACTION_GAP = 600
 
 --[[
-Registers a trap test on an open arena, in no-beat mode unless onBeat is set.
+Registers a trap test on an open arena, in no-beat mode unless onBeat is set,
+on the empty level unless levelGen names another.
 The test first waits out the invincibility the level starts with, which the
 game sets a tick after onLoad, so clearing it in setup does nothing. setup
 runs next, and its result is passed to every check. steps is a list run in
@@ -82,7 +83,7 @@ order:
     waitFor holds, failing with what after that many ticks
   * { walkTo = { x, y } }: moves (along x first) until the player stands there
 ]]
-local function trapTest(name, setup, steps, onBeat)
+local function trapTest(name, setup, steps, onBeat, levelGen)
 	-- Played to the beat, the invincibility wears off on its own.
 	local wearOff = { within = 10, what = "the level's starting invincibility wears off" }
 	if onBeat then
@@ -93,6 +94,7 @@ local function trapTest(name, setup, steps, onBeat)
 	end
 	testsApi.registerTest({
 		name = name,
+		levelGen = levelGen,
 		noBeat = not onBeat,
 		-- The tests played to the beat measure the music's speed.
 		tempo = onBeat and 1 or nil,
@@ -235,7 +237,7 @@ end, {
 		assertAt(player(), 0, 7, "on the level's spike trap")
 		assert(health() == state.start - 4, "the level's spike trap costs 4, got " .. state.start - health())
 	end,
-})
+}, false, { type = "natural" })
 
 -- Enemies take the same 4 each time they land on spikes. A Slime2 bounces
 -- between (3,2) and the spikes at (3,3) every other beat.
@@ -255,7 +257,7 @@ end, {
 
 -- An automatic spike trap springs on its own: it hits a player who is placed
 -- on it and never moves. Then it leaves them alone until they step off and
--- back on.
+-- back on. When it springs varies: 4 to 36 idles over 12 runs.
 trapTest("trapsAutoSpikeSpringsOnItsOwn", function()
 	fixtures.spawn("Sync_AutoSpikeTrap", 0, 0)
 	return { start = health() }
@@ -264,7 +266,7 @@ end, {
 		idleUntil = function(state)
 			return health() < state.start
 		end,
-		within = 10,
+		within = 40,
 		what = "it springs without a step",
 	},
 	function(state)
@@ -280,7 +282,7 @@ end, {
 		idleUntil = function(state)
 			return health() < state.start - 4
 		end,
-		within = 10,
+		within = 40,
 		what = "stepping off and back on lets it hit again",
 	},
 	function(state)

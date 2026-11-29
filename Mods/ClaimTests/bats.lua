@@ -64,8 +64,15 @@ local function trials(typeName, count, x, y, prepare, actions, afterEach, onDone
 	nextTrial()
 end
 
-local function asyncTest(name, body)
-	testsApi.registerTest({ name = name, noBeat = true, async = true, timeoutTicks = 120000, onLoad = body })
+local function asyncTest(name, body, levelGen)
+	testsApi.registerTest({
+		name = name,
+		levelGen = levelGen,
+		noBeat = true,
+		async = true,
+		timeoutTicks = 120000,
+		onLoad = body,
+	})
 end
 
 -- A bat whose only free neighbour is the player's tile attacks every time it
@@ -310,4 +317,4 @@ asyncTest("batNaturalBatsMoveTheSame", function(_, finish)
 		assert(moves >= 10, "the level's Bats moved")
 		finish()
 	end)
-end)
+end, { type = "natural" })

@@ -103,6 +103,25 @@ let
                 touch "$out"
         '';
 
+        # Only the test framework starts a run or changes how levels generate
+        # (Docs/Adr/0012-the-test-framework-owns-every-test-run.md), so no
+        # test leaves a run's setup behind for the next test.
+        testsOwnNoRuns = pkgs.runCommand "cotn-tests-own-no-runs" { } ''
+                shopt -s nullglob
+                pattern='GameSession\.(start|restart)\b|(levelGenerate|levelSequenceUpdate)\b'
+                status=0
+                for path in ${./.}/ClaimTests/*.lua ${./.}/*/tests.lua ${./.}/*/*-tests.lua; do
+                        if grep -nE "$pattern" "$path" >&2; then
+                                echo "''${path#${./.}/}: a test starts no run and adds no level generation handler; declare levelGen or call api.newRun (Mods/TestFramework/api.lua)" >&2
+                                status=1
+                        fi
+                done
+                if ((status != 0)); then
+                        exit 1
+                fi
+                touch "$out"
+        '';
+
         # Tests the layout rules and the rewrite on fixtures, in-process and
         # through the real `bundle-layout` wrapper; see
         # `Mods/LiveGame/test-bundle-layout.lua`.
@@ -304,6 +323,7 @@ in
                 mods-lua-lint = modsLuaLint;
                 mods-layout = modsLayout;
                 claim-tests-layout = claimTestsLayout;
+                tests-own-no-runs = testsOwnNoRuns;
                 bytecode-api = bytecodeApiTest;
                 ipc = ipcTest;
                 bundle-layout = bundleLayoutTest;

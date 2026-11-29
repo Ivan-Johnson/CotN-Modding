@@ -1,7 +1,5 @@
-local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Currency = require "necro.game.item.Currency"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
 local Move = require "necro.game.system.Move"
 local Tile = require "necro.game.tile.Tile"
@@ -18,15 +16,11 @@ local health = fixtures.health
 local assertAt = fixtures.assertAt
 
 -- The fixed seed does not fix the level's secret room: the run's random seed
--- picks it, if any. So a test restarts the run with the first level's secret
--- room set to the food shop (TravelRune5) in the level sequence, after the
--- game has picked its own.
-local forceFood = false
-event.levelSequenceUpdate.add("ClaimTestsFoodShopForce", { order = "secretRooms", sequence = 10 }, function(ev)
-	if forceFood and ev.sequence[1] then
-		ev.sequence[1].secretRoom = "TravelRune5"
-	end
-end)
+-- picks it, if any. So a shop test's run has the first level's secret room
+-- forced to the food shop (TravelRune5).
+local function foodShopLevel(zone)
+	return { type = "natural", zone = zone, secretRoom = "TravelRune5" }
+end
 
 local FOODS = {
 	Food1 = { "Apple", 10 },
@@ -94,31 +88,19 @@ local function litBombsNear(x, y, radius)
 	return found
 end
 
--- Restarts the run with the food shop forced, then calls andThen with the
--- shop: its keeper, his tile (kx, ky), and his two wares.
+-- Calls andThen with the shop, once the level has settled: its keeper, his
+-- tile (kx, ky), and his two wares.
 local function withFoodShop(andThen)
-	forceFood = true
-	local function wait()
-		local keeper = not CurrentLevel.isLoading() and findKeeper()
-		if not keeper then
-			testsApi.afterTicks(10, wait)
-			return
-		end
-		forceFood = false
-		testsApi.afterTicks(100, function()
-			local kx, ky = keeper.position.x, keeper.position.y
-			andThen({
-				keeper = keeper,
-				kx = kx,
-				ky = ky,
-				food = wareAt(kx - 1, ky + 2),
-				heart = wareAt(kx + 1, ky + 2),
-			})
-		end)
-	end
-	testsApi.afterTicks(10, function()
-		GameSession.start({ mode = GameSession.Mode.SingleZone })
-		testsApi.afterTicks(50, wait)
+	testsApi.afterTicks(100, function()
+		local keeper = assert(findKeeper(), "the level has no food shop")
+		local kx, ky = keeper.position.x, keeper.position.y
+		andThen({
+			keeper = keeper,
+			kx = kx,
+			ky = ky,
+			food = wareAt(kx - 1, ky + 2),
+			heart = wareAt(kx + 1, ky + 2),
+		})
 	end)
 end
 
@@ -129,7 +111,7 @@ end
 for zone = 1, 5 do
 	testsApi.registerTest({
 		name = "foodShopRoomZone" .. zone,
-		zone = zone,
+		levelGen = foodShopLevel(zone),
 		async = true,
 		timeoutTicks = 30000,
 		onLoad = function(_, finish)
@@ -221,6 +203,7 @@ testsApi.registerTest({
 local function shopScene(name, prepare, actions, checks)
 	testsApi.registerTest({
 		name = name,
+		levelGen = foodShopLevel(),
 		noBeat = true,
 		async = true,
 		timeoutTicks = 30000,

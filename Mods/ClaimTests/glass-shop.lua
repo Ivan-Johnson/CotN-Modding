@@ -1,8 +1,6 @@
 local Action = require "necro.game.system.Action"
-local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Currency = require "necro.game.item.Currency"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Input = require "necro.client.Input"
 local Inventory = require "necro.game.item.Inventory"
 local Move = require "necro.game.system.Move"
@@ -20,21 +18,11 @@ local health = fixtures.health
 local assertAt = fixtures.assertAt
 
 -- The fixed seed does not fix the level's secret room: the run's random seed
--- picks it, and sometimes picks the glass shop. So a test restarts the run
--- with the first level's secret room set to the glass shop (TravelRune4), in
--- the level sequence and in the level's options. Only these tests set
--- forceGlass, and each clears it once the shop has loaded.
-local forceGlass = false
-event.levelSequenceUpdate.add("ClaimTestsGlassShopForce", { order = "secretRooms", sequence = 10 }, function(ev)
-	if forceGlass and ev.sequence[1] then
-		ev.sequence[1].secretRoom = "TravelRune4"
-	end
-end)
-event.levelGenerate.add("ClaimTestsGlassShopForceOptions", { sequence = 5 }, function(ev)
-	if forceGlass and ev.options and ev.options.number == 1 then
-		ev.options.secretRoom = "TravelRune4"
-	end
-end)
+-- picks it, and sometimes picks the glass shop. So a glass shop test's run has
+-- the first level's secret room forced to the glass shop (TravelRune4).
+local function glassShopLevel(zone)
+	return { type = "natural", zone = zone, secretRoom = "TravelRune4" }
+end
 
 local function findKeeper(typeName)
 	for entity in Entities.entitiesWithComponents({ "shopkeeper" }) do
@@ -84,30 +72,18 @@ local function lyingAt(typeName, x, y)
 	end
 end
 
--- Restarts the run with the glass shop forced, then calls andThen with the
--- shop: its keeper, his tile (kx, ky), and his wares from left to right.
+-- Calls andThen with the shop, once the level has settled: its keeper, his
+-- tile (kx, ky), and his wares from left to right.
 local function withGlassShop(andThen)
-	forceGlass = true
-	local function wait()
-		local keeper = not CurrentLevel.isLoading() and findKeeper("Shopkeeper3")
-		if not keeper then
-			testsApi.afterTicks(10, wait)
-			return
-		end
-		forceGlass = false
-		testsApi.afterTicks(100, function()
-			local kx, ky = keeper.position.x, keeper.position.y
-			andThen({
-				keeper = keeper,
-				kx = kx,
-				ky = ky,
-				wares = { wareAt(kx - 1, ky + 2), wareAt(kx, ky + 2), wareAt(kx + 1, ky + 2) },
-			})
-		end)
-	end
-	testsApi.afterTicks(10, function()
-		GameSession.start({ mode = GameSession.Mode.SingleZone })
-		testsApi.afterTicks(50, wait)
+	testsApi.afterTicks(100, function()
+		local keeper = assert(findKeeper("Shopkeeper3"), "the level has no glass shop")
+		local kx, ky = keeper.position.x, keeper.position.y
+		andThen({
+			keeper = keeper,
+			kx = kx,
+			ky = ky,
+			wares = { wareAt(kx - 1, ky + 2), wareAt(kx, ky + 2), wareAt(kx + 1, ky + 2) },
+		})
 	end)
 end
 
@@ -119,7 +95,7 @@ end
 for zone = 1, 5 do
 	testsApi.registerTest({
 		name = "glassShopRoomZone" .. zone,
-		zone = zone,
+		levelGen = glassShopLevel(zone),
 		async = true,
 		timeoutTicks = 30000,
 		onLoad = function(_, finish)
@@ -157,6 +133,7 @@ end
 -- room, whichever one the run picked, may hold wares of its own.
 testsApi.registerTest({
 	name = "glassShopRegularShopFullPrice",
+	levelGen = { type = "natural" },
 	onLoad = function()
 		local keeper = assert(findKeeper("Shopkeeper"), "the level has a regular shop")
 		local kx, ky = keeper.position.x, keeper.position.y
@@ -173,6 +150,7 @@ testsApi.registerTest({
 local function shopScene(name, prepare, actions, checks)
 	testsApi.registerTest({
 		name = name,
+		levelGen = glassShopLevel(),
 		noBeat = true,
 		async = true,
 		timeoutTicks = 30000,
@@ -299,6 +277,7 @@ end, { "bomb", "left", "left", "down" }, {
 local ROOM_LENGTH = 7
 testsApi.registerTest({
 	name = "glassShopKeeperProvoked",
+	levelGen = glassShopLevel(),
 	noBeat = true,
 	async = true,
 	timeoutTicks = 60000,

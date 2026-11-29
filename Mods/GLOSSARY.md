@@ -350,3 +350,14 @@ The **Mod** `TestFramework`, which mods optionally `require` to register
 mod under test (ADR 0003).
 _Avoid_: Harness (the framework plus the runner, install scripts and flake
 files; ADR 0008)
+
+**Natural level**:
+A **Level** built by the game's own level generator from a seed, as a player
+meets it. A test plays one only when it asks for one.
+_Avoid_: Real level, procedural level
+
+**Empty level**:
+The **Level** a test plays unless it asks for a **Natural level**: zone 1's
+first floor, every tile the level border except the one under the player, and
+no **Entity** but the player and the items it holds.
+_Avoid_: Blank level, bedrock level

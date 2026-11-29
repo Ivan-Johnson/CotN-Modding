@@ -1,6 +1,4 @@
-local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Move = require "necro.game.system.Move"
 local ShrineGeneration = require "necro.game.level.ShrineGeneration"
 
@@ -12,35 +10,15 @@ end
 local fixtures = require "TestFramework.fixtures"
 
 -- Every test plays Cadence on a level whose secret room is forced to be the
--- shriner's (TravelRune7). The fixed seed does not fix the level's secret
--- room: the run's random seed picks it, if any. So a test restarts the run
--- with forceShriner set. Positions are taken relative to the Shriner, who
--- stands at the back of the room: the shrines are the row two tiles in front
--- of him, and the rune out is two tiles in front of the shrines. "up" is
--- toward negative y, so "in front" is +y.
---
--- The level-generation options can also name a room, so both are forced.
+-- shriner's (TravelRune7), through the test's levelGen. Positions are taken
+-- relative to the Shriner, who stands at the back of the room: the shrines
+-- are the row two tiles in front of him, and the rune out is two tiles in
+-- front of the shrines. "up" is toward negative y, so "in front" is +y.
 
-local forceShriner = false
-event.levelSequenceUpdate.add("ClaimTestsShrinerRoom", { order = "secretRooms", sequence = 1000 }, function(ev)
-	if not forceShriner then
-		return
-	end
-	for _, level in ipairs(ev.sequence) do
-		if level.type == "Necro" then
-			level.secretRoom = "TravelRune7"
-		end
-	end
-end)
-event.levelGenerate.add("ClaimTestsShrinerRoomOptions", { sequence = -999 }, function(ev)
-	if forceShriner and ev.options and ev.options.type == "Necro" then
-		ev.options.secretRoom = "TravelRune7"
-	end
-end)
-local loads = 0
-event.levelLoad.add("ClaimTestsShrinerLoads", { order = "activationRange", sequence = 1000 }, function()
-	loads = loads + 1
-end)
+-- A test's levelGen, with the shriner's room on its first floor of zone.
+local function shrinerLevel(zone)
+	return { type = "natural", zone = zone, secretRoom = "TravelRune7" }
+end
 
 local player = fixtures.player
 local health = fixtures.health
@@ -72,27 +50,10 @@ local function shriner()
 	return named("Shriner")[1]
 end
 
--- Restarts the run with the shriner's room forced, then calls andThen(npc)
--- once the new level has loaded and settled.
+-- Calls andThen(npc) once the level has settled.
 local function withShriner(andThen)
-	forceShriner = true
-	-- Counted from the restart, not from onLoad: the test level's own load
-	-- reaches the counter after onLoad runs.
-	local before
-	local function wait()
-		if loads == before or CurrentLevel.isLoading() then
-			testsApi.afterTicks(10, wait)
-			return
-		end
-		forceShriner = false
-		testsApi.afterTicks(300, function()
-			andThen(assert(shriner(), "the level has the shriner's room"))
-		end)
-	end
-	testsApi.afterTicks(10, function()
-		before = loads
-		GameSession.start({ mode = GameSession.Mode.SingleZone })
-		testsApi.afterTicks(50, wait)
+	testsApi.afterTicks(300, function()
+		andThen(assert(shriner(), "the level has the shriner's room"))
 	end)
 end
 
@@ -143,7 +104,7 @@ local function roomScene(name, spec)
 		name = name,
 		noBeat = true,
 		async = true,
-		zone = spec.zone,
+		levelGen = shrinerLevel(spec.zone),
 		timeoutTicks = 30000,
 		onLoad = function(_, finish)
 			withShriner(function(npc)
@@ -187,6 +148,7 @@ testsApi.registerTest({
 -- tiles in front of him, the rune out two tiles in front of the middle one.
 testsApi.registerTest({
 	name = "shrinerRoomLayout",
+	levelGen = shrinerLevel(),
 	async = true,
 	timeoutTicks = 30000,
 	onLoad = function(_, finish)
@@ -307,6 +269,10 @@ roomScene("shrinerBombInFrontDestroysShrines", {
 local function runeTest(name, fight)
 	testsApi.registerTest({
 		name = name,
+		levelGen = shrinerLevel(),
+		-- Its waits are in ticks, measured at normal speed: at 8 times the
+		-- speed the fight moves the player off the rune.
+		tempo = 1,
 		async = true,
 		timeoutTicks = 60000,
 		onLoad = function(_, finish)
@@ -338,9 +304,9 @@ local function runeTest(name, fight)
 				testsApi.afterTicks(300, function()
 					testsApi.play({ "bomb" }, nil, function()
 						goTo(x, y + 3)
-						-- The blast comes a few beats later, which the
-						-- restarted session plays at normal speed: 1700 to
-						-- 2600 ticks over 20 runs.
+						-- The blast comes a few beats later, at normal
+						-- speed (tempo = 1): 1700 to 2600 ticks over 20
+						-- runs.
 						local waited = 0
 						local function poll()
 							waited = waited + 100

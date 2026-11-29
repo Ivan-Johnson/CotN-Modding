@@ -1,4 +1,8 @@
+local CurrentLevel = require "necro.game.level.CurrentLevel"
+local Entities = require "system.game.Entities"
 local GameSession = require "necro.client.GameSession"
+local Object = require "necro.game.object.Object"
+local Tile = require "necro.game.tile.Tile"
 local ExtraMode = require "necro.game.data.modifier.ExtraMode"
 local Tick = require "necro.cycles.Tick"
 local Action = require "necro.game.system.Action"
@@ -44,11 +48,29 @@ local function log(status, name, reason, elapsedTicks)
 end
 
 --[[
-tests: queued via registerTest(), and run one at a time, each in its own
-fixed-seed GameSession. A test is a table:
+tests: queued via registerTest(), and run one at a time, each in a run of its
+own that the framework starts (Docs/Adr/0012). A test is a table:
   name (string, required) - unique id, prefixes this test's PASS/FAIL lines;
     registering the same name again replaces the earlier test
-  zone (integer?)         - procedural zone number to generate the level in
+  levelGen (table?)       - the run the test plays. Without it, the test plays
+    the empty level: zone 1's first floor, every tile LevelBorder but the
+    player's own Floor, no entity but the player and what it holds. Carve
+    floor with fixtures.openArena. Only that first level is empty: a later
+    one the test goes to is generated from FIXED_SEED. With
+    { type = "natural", ... }, it plays
+    the levels the game generates, from these fields:
+      seed: the seed of every level, or function(options) returning one
+        (default FIXED_SEED);
+      zone (default 1 in a single-zone run), floor (default 1): the level
+        the test starts on;
+      mode: "SingleZone" (default) or "AllZones";
+      secretRoom: e.g. "TravelRune2", the secret room of the run's first
+        level, which no later level then has;
+      boss: a Boss.Type for every boss level;
+      extraMode: an ExtraMode.Type to play in; every other extra mode is off;
+      options: function(options), edits each level's generation options;
+      sequence: function(sequence), edits the run's level sequence.
+    Each applies to this test's runs only, however the test ends.
   character (string?)     - entity type name to play as (default "Cadence");
     without a default, a test would play whoever the previous test played
   expectFail (boolean?)   - marks this test as expected to fail (default: false).
@@ -79,8 +101,8 @@ fixed-seed GameSession. A test is a table:
     may take from its "Running" line, level load included, before it fails
     with "timed out" and the next test runs
   onLoad (function(fixedSeed, finish), required)
-    - runs once the level has loaded, and is passed the seed the level was
-      generated with; call the builtin assert(condition, reason) once per
+    - runs once the level has loaded (and, for the empty level, emptied),
+      and is passed FIXED_SEED; call the builtin assert(condition, reason) once per
       assertion. A failing assert aborts the rest of this test's onLoad
       (later assertions in the same test are skipped, since they may rely on
       the failed one having held). To report a value, call
@@ -202,6 +224,16 @@ end
 local function registerTest(test)
 	assert(type(test.name) == "string", "registerTest requires a name")
 	assert(type(test.onLoad) == "function", "registerTest requires an onLoad callback")
+	-- A malformed test fails when it runs, rather than stopping its file's
+	-- other tests from registering.
+	local malformed = test.zone ~= nil and "zone is levelGen.zone now"
+		or test.levelGen ~= nil and test.levelGen.type ~= "natural" and 'levelGen.type must be "natural"'
+	if malformed then
+		test.levelGen = nil
+		test.onLoad = function()
+			error(malformed, 0)
+		end
+	end
 	if not test.file then
 		test.file, test.mod, test.source = callerFile()
 	end
@@ -217,6 +249,23 @@ local function registerTest(test)
 	table.insert(tests, test)
 end
 
+-- The levelGen of the run the current test plays: its own, or the one it
+-- last passed to newRun; nil for the empty level and between tests.
+local currentRun = nil
+-- The level sequence of the current run, as the game finished it.
+local sequenceSeen = nil
+-- Level loads since this module loaded, counted by TestFrameworkRunOnLoad.
+local levelLoads = 0
+
+-- Turns every extra mode off, so a test's mode does not outlive it.
+local function extraModesOff()
+	for _, mode in pairs(ExtraMode.Type) do
+		if mode ~= ExtraMode.Type.NONE then
+			ExtraMode.setActive(mode, false)
+		end
+	end
+end
+
 -- Defined once and reused for every queued test's session (Tick.delay's
 -- result must be bound to a global variable, and re-created wrapper closures
 -- reusing that same global confuse its binding check).
@@ -225,33 +274,45 @@ TestFramework_startGameSession = Tick.delay(function()
 	-- Force every extra mode off, since e.g. All Characters Mode replaces
 	-- the level's exit with one staircase per remaining character, which
 	-- would break stairs-marker-based assertions.
-	for _, mode in pairs(ExtraMode.Type) do
-		if mode ~= ExtraMode.Type.NONE then
-			ExtraMode.setActive(mode, false)
-		end
-	end
+	extraModesOff()
 
+	-- Only a load after this belongs to the test: one a previous test left
+	-- pending would hand it that test's level and player.
+	if currentTest then
+		currentTest.sessionStarted = true
+	end
 	if currentTest and currentTest.noBeat then
 		ExtraMode.setActive(ExtraMode.Type.NO_BEAT, true)
+	end
+	if currentRun and currentRun.extraMode then
+		ExtraMode.setActive(currentRun.extraMode, true)
 	end
 
 	-- The level generator's initialCharacters alone leaves the player as the
 	-- menu's selected character, so select the test's character too.
 	Player.setCharacterType(1, currentTest and currentTest.character or DEFAULT_CHARACTER)
 
+	sequenceSeen = nil
 	GameSession.start({
-		mode = GameSession.Mode.SingleZone,
+		mode = GameSession.Mode[currentRun and currentRun.mode or "SingleZone"],
 	})
 end)
 
+-- Whether the current test's run starts on the next tick with no level
+-- loading, so that a level change the last test left pending lands before
+-- the run starts rather than in it.
+local startWhenIdle = false
+
 local function runNextTest()
 	currentTest = table.remove(queue, 1)
+	currentRun = currentTest and currentTest.levelGen
 	if not currentTest then
 		running = false
 		-- Leave Cadence selected, so the game's next run, or a framework
 		-- that predates setCharacterType, does not play the last test's
-		-- character.
+		-- character, nor in the last test's extra mode.
 		Player.setCharacterType(1, DEFAULT_CHARACTER)
+		extraModesOff()
 		print(string.format(
 			"[TestFramework] Test suite completed: %d failure(s) (took %d ticks)",
 			failureCount,
@@ -265,27 +326,57 @@ local function runNextTest()
 	end
 	currentTest.startedAt = tickCount
 	print(string.format("[TestFramework] Running %s", currentTest.name))
-	TestFramework_startGameSession()
+	startWhenIdle = true
 end
-
--- A function(options) that returns the seed to generate a level with in
--- place of FIXED_SEED, or nil; see setSeedOverride.
-local seedOverride
 
 -- Pins the seed every test's level is generated with, which is what
 -- CurrentLevel.getSeed() reports and what determines level layout, and
--- applies the current test's zone/character overrides, if any.
+-- applies the current run's levelGen and the test's character. A handler of
+-- a test file's own could run before or after this one, so a test changes
+-- generation only through its levelGen.
 event.levelGenerate.add("TestFrameworkConfigureLevel", {}, function(ev)
-	if not ev.options then
+	local options = ev.options
+	if not options or not currentTest then
 		return
 	end
-	ev.options.seed = seedOverride and seedOverride(ev.options) or FIXED_SEED
-	if currentTest and currentTest.zone then
-		ev.options.zone = currentTest.zone
+	local run = currentRun or {}
+	local seed = run.seed or FIXED_SEED
+	options.seed = type(seed) == "function" and seed(options) or seed
+	local zone = run.zone or (run.mode ~= "AllZones" and 1 or nil)
+	if zone then
+		options.zone = zone
 	end
-	if currentTest then
-		ev.options.initialCharacters = { [1] = currentTest.character or DEFAULT_CHARACTER }
+	options.initialCharacters = { [1] = currentTest.character or DEFAULT_CHARACTER }
+	if run.secretRoom and options.number == 1 then
+		options.secretRoom = run.secretRoom
 	end
+	if run.boss and options.boss then
+		options.boss = run.boss
+	end
+	if run.options then
+		run.options(options)
+	end
+end)
+
+-- Applies the current run's secretRoom and sequence hook, after the game has
+-- placed its own secret rooms.
+event.levelSequenceUpdate.add("TestFrameworkConfigureSequence", { order = "secretRooms", sequence = 1000 }, function(ev)
+	local run = currentTest and currentRun
+	if not run then
+		return
+	end
+	if run.secretRoom then
+		for index, level in ipairs(ev.sequence) do
+			level.secretRoom = index == 1 and run.secretRoom or nil
+		end
+	end
+	if run.sequence then
+		run.sequence(ev.sequence)
+	end
+end)
+
+event.levelSequenceUpdate.add("TestFrameworkSeeSequence", { order = "markFinal", sequence = 1000 }, function(ev)
+	sequenceSeen = ev.sequence
 end)
 
 -- Logs one test's outcome: err is nil when it passed. An expectFail test logs
@@ -371,6 +462,10 @@ end
 event.tick.add("TestFrameworkTimers", { order = "invokeLater" }, function()
 	tickCount = tickCount + 1
 	updateBeatGrid()
+	if startWhenIdle and not CurrentLevel.isLoading() then
+		startWhenIdle = false
+		TestFramework_startGameSession()
+	end
 	local test = currentTest
 	if test and tickCount - test.startedAt >= (test.timeoutTicks or TEST_TIMEOUT_TICKS) then
 		-- Does nothing for a test that already finished.
@@ -522,18 +617,24 @@ end
 -- A beat-mode test's tempo unless it sets one; see the tempo field above.
 local DEFAULT_TEMPO = 8
 
--- Runs one test's onLoad, which asserts its expectations with the builtin
--- assert(condition, reason). Any Lua error it raises (a failing assert, or
--- any other error, e.g. a bad API call) is caught here and logged as FAIL,
--- or XFAIL if the test declares expectFail; otherwise the test passed. An
--- async test's outcome is logged when it calls finish instead.
-local function runTest(test)
+-- Speeds a beat-mode test up to its tempo. Called as its level loads: added
+-- 3 ticks later, after the empty level settles, tempoDefaultsToEight found
+-- the music's pitch above 8 in 5 of 8 runs.
+local function applyTempo(test)
 	local tempo = test.tempo or DEFAULT_TEMPO
 	if not test.noBeat and tempo ~= 1 then
 		-- From time 0: at level load the music time is still the previous
 		-- song's, and the new song restarts it near 0.
 		TimeScale.addInfiniteRegion(0, tempo, 0)
 	end
+end
+
+-- Runs one test's onLoad, which asserts its expectations with the builtin
+-- assert(condition, reason). Any Lua error it raises (a failing assert, or
+-- any other error, e.g. a bad API call) is caught here and logged as FAIL,
+-- or XFAIL if the test declares expectFail; otherwise the test passed. An
+-- async test's outcome is logged when it calls finish instead.
+local function runTest(test)
 	if test.async then
 		local ok, err = pcall(test.onLoad, FIXED_SEED, function(message)
 			finishAsync(test, message)
@@ -551,13 +652,60 @@ end
 -- wrong character.
 local CHARACTER_RETRIES = 3
 
+-- Ticks from emptying the level to the test's onLoad: Object.delete takes
+-- effect a tick or two later, and until then the deleted entities are still
+-- listed.
+local EMPTY_SETTLE_TICKS = 3
+
+-- Turns the loaded level into the empty level (see the levelGen field).
+local function emptyLevel()
+	local player = Player.getPlayerEntity(1)
+	local px, py = player.position.x, player.position.y
+	local x0, y0, width, height = Tile.getLevelBounds()
+	for y = y0, y0 + height - 1 do
+		for x = x0, x0 + width - 1 do
+			Tile.setType(x, y, (x == px and y == py) and "Floor" or "LevelBorder")
+		end
+	end
+	local doomed = {}
+	for entity in Entities.entitiesWithComponents({ "position" }) do
+		local held = entity.item and entity.item.holder == player.id
+		if entity.id ~= player.id and not held then
+			doomed[#doomed + 1] = entity.id
+		end
+	end
+	for _, id in ipairs(doomed) do
+		local entity = Entities.getEntityByID(id)
+		if entity then
+			Object.delete(entity)
+		end
+	end
+end
+
+-- The level number a natural run's levelGen starts the test on.
+local function startLevel(run)
+	local floor = run.floor or 1
+	if run.mode == "AllZones" then
+		return 4 * ((run.zone or 1) - 1) + floor
+	end
+	return floor
+end
+
+local function startTest(test)
+	runTest(test)
+	if not test.async then
+		runNextTest()
+	end
+end
+
 event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequence = 1 }, function()
+	levelLoads = levelLoads + 1
 	local test = currentTest
 	-- With no current test, the suite has not started (runSuite starts the
 	-- first test itself) or has finished, so the level is not the framework's.
 	-- Running the queue here would print the completion line again on every
 	-- level the player loads, which reads as a fresh suite passing.
-	if not test then
+	if not test or not test.sessionStarted then
 		return
 	end
 	if test.started then
@@ -576,12 +724,70 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 		TestFramework_startGameSession()
 		return
 	end
-	test.started = true
-	runTest(test)
-	if not test.async then
-		runNextTest()
+	local run = currentRun
+	if run and CurrentLevel.getNumber() ~= startLevel(run) then
+		-- A level change issued during the load is lost, so wait a little.
+		if not test.levelRequested then
+			test.levelRequested = true
+			afterTicks(10, function()
+				GameSession.goToLevel(startLevel(run))
+			end)
+		end
+		return
 	end
+	test.started = true
+	applyTempo(test)
+	if run then
+		startTest(test)
+		return
+	end
+	emptyLevel()
+	afterTicks(EMPTY_SETTLE_TICKS, function()
+		startTest(test)
+	end)
 end)
+
+-- Ticks a new run must go without another level load before newRun calls
+-- back: an input right after a load can be lost, and a second load would
+-- undo the test's setup.
+local NEW_RUN_SETTLE_TICKS = 100
+
+--[[
+Starts a new run from levelGen, a natural levelGen (see the test table) that
+starts on floor 1, in place of the run the test plays, and calls andThen()
+once its first level has loaded and settled. Use it for a test that plays
+several runs, such as a survey; levelGen applies until the test ends or calls
+newRun again.
+]]
+local function newRun(levelGen, andThen)
+	assert(currentTest and currentTest.started, "newRun may only be called from a running test")
+	assert(levelGen.type == "natural", "newRun takes a natural levelGen")
+	assert((levelGen.floor or 1) == 1, "newRun starts on floor 1")
+	currentRun = levelGen
+	local loadsBefore = levelLoads
+	startWhenIdle = true
+	local function poll()
+		if levelLoads == loadsBefore or CurrentLevel.isLoading() then
+			afterTicks(10, poll)
+			return
+		end
+		local loadsSeen = levelLoads
+		afterTicks(NEW_RUN_SETTLE_TICKS, function()
+			if levelLoads ~= loadsSeen then
+				poll()
+				return
+			end
+			andThen()
+		end)
+	end
+	afterTicks(10, poll)
+end
+
+-- The level sequence of the current run, as the game finished it: one
+-- LevelGenerator.Options per level.
+local function levelSequence()
+	return sequenceSeen
+end
 
 -- One install reloads the game in several batches, and a mod new to the
 -- bundle can load in a later batch than this framework. So the suite waits,
@@ -703,6 +909,9 @@ local function stop(reason)
 		log("STOPPED", currentTest.name, reason)
 	end
 	currentTest = nil
+	currentRun = nil
+	startWhenIdle = false
+	extraModesOff()
 	print("[TestFramework] Test suite stopped: " .. reason)
 	if suiteCall then
 		suiteCall.reply({ stopped = true, reason = reason, failures = failureCount })
@@ -727,13 +936,6 @@ Ipc.rpc({
 	end,
 })
 
--- Makes the levels generated from now on use seedFunction(options) as their
--- seed instead of the fixed seed, until called again with nil. A handler of
--- its own cannot do this: the framework's handler may run after it.
-local function setSeedOverride(seedFunction)
-	seedOverride = seedFunction
-end
-
 return {
 	afterTicks = afterTicks,
 	atBeat = atBeat,
@@ -744,8 +946,9 @@ return {
 	play = play,
 	registerTest = registerTest,
 	selectTests = selectTests,
+	levelSequence = levelSequence,
+	newRun = newRun,
 	send = send,
-	setSeedOverride = setSeedOverride,
 	smallSample = smallSample,
 	waitForFiles = waitForFiles,
 }
