@@ -424,25 +424,25 @@ end)
 
 -- A failing step fails the test, naming the builder's line and step number.
 steps.noBeat.scene("stepsFailureNamesItsLine", function(s)
-	s.expectFail()
+	s.expectFail("TestFramework%.lua:%d+: step 1: expected the player at")
 	s.expect(s.player, { position = { 1, 1 } })
 end)
 
 -- Reading a handle in the builder fails the test before its run starts.
 steps.noBeat.scene("stepsBuilderCannotReadTheGame", function(s)
-	s.expectFail()
+	s.expectFail("TestFramework%.lua:%d+: the Slime spawned at %(1,0%) has no field position while the builder runs")
 	local slime = s.spawn("Slime", 1, 0)
 	assert(slime.position)
 end)
 
 steps.noBeat.scene("stepsBuilderCannotReadThePlayer", function(s)
-	s.expectFail()
+	s.expectFail("TestFramework%.lua:%d+: the player has no field position while the builder runs")
 	assert(s.player.position)
 end)
 
 -- An error in an s.call fails the test, naming the builder's line too.
 steps.noBeat.scene("stepsCallErrorNamesItsLine", function(s)
-	s.expectFail()
+	s.expectFail("TestFramework%.lua:%d+: step 1: .*TestFramework%.lua:%d+: deliberate")
 	s.call(function()
 		error("deliberate")
 	end)

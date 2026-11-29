@@ -73,11 +73,13 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
     Each applies to this test's runs only, however the test ends.
   character (string?)     - entity type name to play as (default "Cadence");
     without a default, a test would play whoever the previous test played
-  expectFail (boolean?)   - marks this test as expected to fail (default: false).
-    A failing/crashing onLoad is then logged as XFAIL instead of FAIL (still an
-    overall suite success), and an onLoad that runs to completion without
-    failing is logged as XPASS (an anomaly worth investigating: either the
-    bug this test guards against got fixed, or the test itself broke)
+  expectFail (boolean|string?) - marks this test as expected to fail (default:
+    false). A failing/crashing onLoad is then logged as XFAIL instead of FAIL
+    (still an overall suite success), and an onLoad that runs to completion
+    without failing is logged as XPASS (an anomaly worth investigating: either
+    the bug this test guards against got fixed, or the test itself broke). A
+    string is a Lua pattern the failure's message must match: a failure it
+    does not match is FAIL
   noBeat (boolean?)       - plays in no-beat mode, where beats pass only when
     the player acts, so a test can step enemies one action at a time; delayed
     effects such as traps still land in real time (AuthoredDocs/Src/testing.md,
@@ -233,9 +235,15 @@ local function registerTest(test)
 	)
 	-- A malformed test fails when it runs, rather than stopping its file's
 	-- other tests from registering.
+	local expectFailType = type(test.expectFail)
 	local malformed = test.zone ~= nil and "zone is levelGen.zone now"
 		or test.levelGen ~= nil and test.levelGen.type ~= "natural" and 'levelGen.type must be "natural"'
+		or expectFailType ~= "nil"
+			and expectFailType ~= "boolean"
+			and expectFailType ~= "string"
+			and "expectFail must be a boolean or a pattern string"
 	if malformed then
+		test.expectFail = nil
 		test.levelGen = nil
 		test.onLoad = function()
 			error(malformed, 0)
@@ -330,21 +338,38 @@ local function latestCopy(queued)
 end
 
 -- Logs one test's outcome: err is nil when it passed. An expectFail test logs
--- XFAIL for a failure and XPASS for a pass.
+-- XFAIL for a failure and XPASS for a pass; an expected failure that does not
+-- match its pattern is FAIL.
 local function report(test, err)
 	local elapsed = tickCount - test.startedAt
+	local expected = test.expectFail
 	if err == nil then
-		if test.expectFail then
+		if expected then
 			failureCount = failureCount + 1
 			log("XPASS", test.name, "expected this test to fail, but it passed", elapsed)
 		else
 			log("PASS", test.name, nil, elapsed)
 		end
-	elseif test.expectFail then
-		log("XFAIL", test.name, tostring(err), elapsed)
+		return
+	end
+	local message = tostring(err)
+	if type(expected) ~= "string" then
+		if expected then
+			log("XFAIL", test.name, message, elapsed)
+		else
+			failureCount = failureCount + 1
+			log("FAIL", test.name, message, elapsed)
+		end
+		return
+	end
+	-- A malformed pattern makes find throw; that test fails rather than the
+	-- suite.
+	local valid, found = pcall(string.find, message, expected)
+	if valid and found then
+		log("XFAIL", test.name, message, elapsed)
 	else
 		failureCount = failureCount + 1
-		log("FAIL", test.name, tostring(err), elapsed)
+		log("FAIL", test.name, string.format('expected a failure matching "%s", got: %s', expected, message), elapsed)
 	end
 end
 

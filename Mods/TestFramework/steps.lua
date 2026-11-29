@@ -38,8 +38,9 @@ The builder's s:
   s.character(name), s.level(levelGen): the run to play, as api.lua's
     character and levelGen fields. A scene on the empty level first carves
     an arena of radius 10 (fixtures.openArena);
-  s.expectFail(): marks the test as expected to fail, as api.lua's
-    expectFail field.
+  s.expectFail(pattern): marks the test as expected to fail, as api.lua's
+    expectFail field; with a pattern, only a failure whose message matches
+    it counts as expected.
 
 Any error in a step fails the test, prefixed with the line that recorded the
 step and its step number, since a loop records several steps from one line.
@@ -319,8 +320,8 @@ local function build(test, builder)
 		test.levelGen = levelGen
 	end
 
-	function s.expectFail()
-		test.expectFail = true
+	function s.expectFail(pattern)
+		test.expectFail = pattern or true
 	end
 
 	builder(s)
