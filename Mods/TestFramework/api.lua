@@ -1,7 +1,6 @@
 local GameSession = require "necro.client.GameSession"
 local ExtraMode = require "necro.game.data.modifier.ExtraMode"
 local Tick = require "necro.cycles.Tick"
-local FileIO = require "system.game.FileIO"
 local Action = require "necro.game.system.Action"
 local Input = require "necro.client.Input"
 local Turn = require "necro.cycles.Turn"
@@ -9,6 +8,8 @@ local Player = require "necro.game.character.Player"
 local Beatmap = require "necro.audio.Beatmap"
 local Music = require "necro.audio.Music"
 local TimeScale = require "necro.audio.TimeScale"
+local FileIO = require "system.game.FileIO"
+local Ipc = require "IpcFramework.ipc"
 
 --[[
 Generic, reusable test-running framework. Any mod may contribute test cases
@@ -69,10 +70,11 @@ fixed-seed GameSession. A test is a table:
     finish(message) fails). Drive the game with afterTicks and play below; an
     error raised inside any callback they run fails the test
   file (string?)          - the basename of the file that registers this test,
-    e.g. "weapons.lua"; registerTest fills it in from its caller, so set
-    it only when a shared helper module registers the test for another file (a
-    helper can pass api.callerFile()).
-    A test with no file matches every file selection (see selected-test.txt)
+    e.g. "weapons.lua"; registerTest fills it in from its caller, with the
+    fields mod (the mod's name) and source (its installed path), so set
+    them only when a shared helper module registers the test for another
+    file (a helper can pass the three values api.callerFile() returns).
+    A test with no file matches every file selector (see selects)
   timeoutTicks (integer?) - overrides TEST_TIMEOUT_TICKS, the ticks the test
     may take from its "Running" line, level load included, before it fails
     with "timed out" and the next test runs
@@ -90,85 +92,85 @@ fixed-seed GameSession. A test is a table:
 local DEFAULT_CHARACTER = "Cadence"
 
 local tests = {}
+-- The running suite's remaining tests, copies of those in `tests`, so a
+-- suite can run again in the same load.
+local queue = {}
+-- Whether a suite is running, from its run call to its completion line.
+local running = false
+-- The `run` call of the running suite, which its end replies to.
+local suiteCall = nil
 local currentTest = nil
 local suiteStartedAt = nil
 
--- A mod's own directory is not exposed, but the location prefix of a Lua error
--- ("<Bundle>/TestFramework/api.lua:N: ...") names it.
-local function findOwnDirectory()
-	local _, message = pcall(function()
-		error("x")
-	end)
-	return "mods/" .. assert(message:match("^(.*)/[^/]*:%d+: x$"))
-end
-
 -- The basename of the file whose code called the function that calls this
 -- (registerTest, or a helper that registers tests for its caller, like
--- fixtures.scene), from the location prefix of a Lua error, as
--- findOwnDirectory does. Level 5 is that caller: 1 is the function below, 2 is
--- pcall, 3 is callerFile, 4 is the function that calls it.
+-- fixtures.scene), then its mod's name and its path as FileIO names it, from
+-- the location prefix of a Lua error ("<Bundle>/<Mod>/<file>.lua:N: ...").
+-- Level 5 is that caller: 1 is the function below, 2 is pcall, 3 is
+-- callerFile, 4 is the function that calls it.
 -- (A caller that tail-calls registerTest drops out of the stack; set `file`
 -- explicitly there.) Returns nil if the message has an unexpected shape, which
--- makes the test match every selection.
+-- makes the test match every file selector.
 local function callerFile()
 	local _, message = pcall(function()
 		error("x", 5)
 	end)
-	return message:match("([^/]*):%d+: x$")
+	local location = message:match("^(.-):%d+: x$")
+	if not location then
+		return nil
+	end
+	return location:match("([^/]*)$"), location:match("^[^/]+/([^/]+)/"), "mods/" .. location
 end
-
--- Selects which tests run; `Mods/LiveGame/itj-impure-tests.bash` has
--- live-game-run write it, and without it the whole suite runs. A line
--- `expect: a.lua b.lua` names the files that must have registered a test
--- before the suite starts. A line `small-samples-except: a.lua b.lua` makes
--- every survey test take its small sample (smallSample, below), except those
--- registered by the listed files. Of the other lines, the first non-empty one
--- is the selection: a bare line is the exact name of one test, and
--- `file: a.lua b.lua` selects every test registered by those files; with
--- none, every test runs.
-local SELECTED_TEST_FILE = findOwnDirectory() .. "/selected-test.txt"
 
 -- Splits a list of basenames into a set.
 local function basenameSet(list)
 	local files = {}
-	for file in list:gmatch("%S+") do
+	for _, file in ipairs(list) do
 		files[file] = true
 	end
 	return files
 end
 
--- Parses the text of SELECTED_TEST_FILE (format above; "" when the file is
--- missing). Returns the selection (nil, or "name" and a test name, or "files"
--- and a set of basenames), then the set of expected files, or nil, and then
--- the set of files whose survey tests keep their full sample when the others
--- take their small one, or nil when every test takes its full sample.
-local function parseSelection(text)
-	local kind, selected, expected, fullSample
-	for line in text:gmatch("[^\n]+") do
-		line = line:match("^%s*(.-)%s*$")
-		local expectList = line:match("^expect:%s*(.*)$")
-		local fileList = line:match("^file:%s*(.*)$")
-		local fullList = line:match("^small%-samples%-except:%s*(.*)$")
-		if expectList then
-			expected = basenameSet(expectList)
-		elseif fullList then
-			fullSample = basenameSet(fullList)
-		elseif not kind and fileList then
-			kind, selected = "files", basenameSet(fileList)
-		elseif not kind and line ~= "" then
-			kind, selected = "name", line
-		end
+-- Whether a selector of the `run` procedure selects the test: "MOD#STEM"
+-- selects the tests of MOD/STEM.lua, a basename ending in ".lua" the tests
+-- of every file with that name, and anything else the test of that name and
+-- every test of the mod of that name. A test with no file is selected by
+-- every file selector (fail safe).
+local function selects(selector, test)
+	local mod, stem = selector:match("^([^#]+)#(.+)$")
+	if mod then
+		return test.mod == mod and test.file == stem .. ".lua"
+	elseif selector:match("%.lua$") then
+		return test.file == nil or test.file == selector
 	end
-	return kind, selected, expected, fullSample
+	return test.name == selector or test.mod == selector
 end
 
--- Whether a selection, as parseSelection returns it, keeps the test. A test
--- with no file tag is kept by every file selection (fail safe).
-local function matchesSelection(kind, selected, test)
-	if kind == "name" then
-		return test.name == selected
+-- The tests of testList that any of selectors selects, in order (all of
+-- them when selectors is empty), then the selectors that select no test.
+-- A test with no file does not count as a match for a file selector.
+local function selectTests(selectors, testList)
+	local selected = {}
+	local matched = {}
+	local unmatched = {}
+	for _, test in ipairs(testList) do
+		local keep = #selectors == 0
+		for _, selector in ipairs(selectors) do
+			if selects(selector, test) then
+				keep = true
+				matched[selector] = matched[selector] or test.file ~= nil or not selector:match("%.lua$")
+			end
+		end
+		if keep then
+			selected[#selected + 1] = test
+		end
 	end
-	return test.file == nil or selected[test.file] == true
+	for _, selector in ipairs(selectors) do
+		if not matched[selector] then
+			unmatched[#unmatched + 1] = selector
+		end
+	end
+	return selected, unmatched
 end
 
 -- Counts both regular failures and unexpected passes (XPASS)
@@ -178,15 +180,15 @@ local failureCount = 0
 -- the test's PASS/FAIL line, so a test can answer a question about the game
 -- instead of only asserting. Call it from onLoad; value is printed with
 -- tostring().
--- The files whose survey tests keep their full sample, as parseSelection
--- returns it: nil until the suite starts, and for a run at full size.
+-- The set of files whose survey tests keep their full sample: nil until the
+-- suite starts, and for a run at full size.
 local fullSampleFiles = nil
 
 -- Whether the running survey test should take its small sample: a few runs or
 -- trials that exercise the same code, with the assertions that need the full
--- sample skipped. `nix run .#itj-impure-tests -- --small-samples` asks for
--- it, as the hooks do when only the harness changed (ADR 0008). A test with
--- no file tag keeps its full sample.
+-- sample skipped. The `run` procedure's smallSamplesExcept asks for it, as
+-- `itj-impure-tests --small-samples` does when only the harness changed
+-- (ADR 0008). A test with no file tag keeps its full sample.
 local function smallSample()
 	assert(currentTest, "smallSample may only be called from a running test")
 	return fullSampleFiles ~= nil and currentTest.file ~= nil and not fullSampleFiles[currentTest.file]
@@ -200,7 +202,9 @@ end
 local function registerTest(test)
 	assert(type(test.name) == "string", "registerTest requires a name")
 	assert(type(test.onLoad) == "function", "registerTest requires an onLoad callback")
-	test.file = test.file or callerFile()
+	if not test.file then
+		test.file, test.mod, test.source = callerFile()
+	end
 	-- A reload can run a mod's load-time registerTest() calls again against
 	-- this same module instance, so a repeated name replaces its earlier
 	-- test instead of queueing a second run of it.
@@ -241,20 +245,22 @@ TestFramework_startGameSession = Tick.delay(function()
 end)
 
 local function runNextTest()
-	currentTest = table.remove(tests, 1)
+	currentTest = table.remove(queue, 1)
 	if not currentTest then
+		running = false
 		-- Leave Cadence selected, so the game's next run, or a framework
 		-- that predates setCharacterType, does not play the last test's
 		-- character.
 		Player.setCharacterType(1, DEFAULT_CHARACTER)
-		-- `Mods/LiveGame/itj-impure-tests.bash` greps this exact "N failure(s)"
-		-- phrasing to decide its own exit code, so keep the wording in sync
-		-- with it.
 		print(string.format(
 			"[TestFramework] Test suite completed: %d failure(s) (took %d ticks)",
 			failureCount,
 			tickCount - suiteStartedAt
 		))
+		if suiteCall then
+			suiteCall.reply({ failures = failureCount, ticks = tickCount - suiteStartedAt })
+			suiteCall = nil
+		end
 		return
 	end
 	currentTest.startedAt = tickCount
@@ -577,8 +583,6 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 	end
 end)
 
-local started = false
-
 -- One install reloads the game in several batches, and a mod new to the
 -- bundle can load in a later batch than this framework. So the suite waits,
 -- up to this long, for each expected file to register a test.
@@ -621,51 +625,107 @@ local function waitForFiles(expected, testList, timeoutTicks, onReady, onTimeout
 	check()
 end
 
--- Filters the tests by the selection, then runs them.
-local function runSuite(kind, selected)
-	if kind then
-		local kept = {}
-		for _, test in ipairs(tests) do
-			if matchesSelection(kind, selected, test) then
-				table.insert(kept, test)
-			end
-		end
-		if #kept == 0 then
-			failureCount = failureCount + 1
-			if kind == "name" then
-				log("FAIL", selected, "no registered test has this name")
-			else
-				log("FAIL", "fileSelection", "no registered test comes from the selected files")
-			end
-		end
-		tests = kept
-	end
+local function startQueue()
 	print("[TestFramework] Starting test suite")
 	suiteStartedAt = tickCount
 	runNextTest()
 end
 
--- Kicks off the suite, once every expected file has registered a test.
--- Idempotent, and safe to call more than once (e.g. once from this mod's own
--- entry script, and again from a Tick.delay-deferred call - see there for
--- why): only the first call has any effect, even while it waits.
-local function start()
-	if started then
+-- Queues copies of the installed tests the selectors select (see selects),
+-- then runs them. A test whose file is no longer installed stays registered
+-- when its mod is removed without a reload of this module, and is skipped.
+local function runSuite(selectors)
+	local installed = {}
+	for _, test in ipairs(tests) do
+		if not test.source or FileIO.exists(test.source) then
+			installed[#installed + 1] = test
+		end
+	end
+	local selected, unmatched = selectTests(selectors, installed)
+	queue = {}
+	for _, test in ipairs(selected) do
+		local copy = {}
+		for key, value in pairs(test) do
+			copy[key] = value
+		end
+		table.insert(queue, copy)
+	end
+	for _, selector in ipairs(unmatched) do
+		failureCount = failureCount + 1
+		log("FAIL", selector, "no registered test matches this selector")
+	end
+	startQueue()
+end
+
+--[[
+The `run` procedure: runs a suite, and replies when it ends with {failures,
+ticks}, or with {stopped = true, reason, failures} when stopped. params:
+  select ({string}?)             - selectors (see selects); none selects
+    every test
+  expect ({string}?)             - basenames of the files that must have
+    registered a test before the suite starts; one that has not after
+    EXPECT_TIMEOUT_TICKS fails the run
+  smallSamplesExcept ({string}?) - when given, every survey test takes its
+    small sample (smallSample), except those of these files
+Fails while a suite runs.
+]]
+local function run(call, params)
+	if running then
+		call.fail("a suite is already running")
 		return
 	end
-	started = true
-	local text = FileIO.exists(SELECTED_TEST_FILE) and FileIO.readFileToString(SELECTED_TEST_FILE, 4096) or ""
-	local kind, selected, expected, fullSample = parseSelection(text)
-	fullSampleFiles = fullSample
-	waitForFiles(expected or {}, tests, EXPECT_TIMEOUT_TICKS, function()
-		runSuite(kind, selected)
+	running = true
+	suiteCall = call
+	failureCount = 0
+	fullSampleFiles = params.smallSamplesExcept and basenameSet(params.smallSamplesExcept)
+	waitForFiles(basenameSet(params.expect or {}), tests, EXPECT_TIMEOUT_TICKS, function()
+		runSuite(params.select or {})
 	end, function(missing)
 		failureCount = failureCount + 1
 		log("FAIL", "expectedFiles", "no test registered from " .. table.concat(missing, " "))
-		tests = {}
-		runSuite(nil)
+		queue = {}
+		startQueue()
 	end)
 end
+
+-- Abandons the running suite: the current test ends without a result, the
+-- queue empties and every pending timer is dropped. The game session the test
+-- started stays as it is. Returns whether a suite was running.
+local function stop(reason)
+	if not running then
+		return false
+	end
+	running = false
+	queue = {}
+	timers = {}
+	if currentTest then
+		currentTest.finished = true
+		log("STOPPED", currentTest.name, reason)
+	end
+	currentTest = nil
+	print("[TestFramework] Test suite stopped: " .. reason)
+	if suiteCall then
+		suiteCall.reply({ stopped = true, reason = reason, failures = failureCount })
+		suiteCall = nil
+	end
+	return true
+end
+
+-- The channel of `Mods/TestFramework/HostOnly/test-harness.py`. Its `stop`
+-- procedure replies {stopped}, whether a suite was running. A session that
+-- ends stops its suite.
+Ipc.rpc({
+	name = "test-harness",
+	procedures = {
+		run = run,
+		stop = function(call)
+			call.reply({ stopped = stop("stop requested") })
+		end,
+	},
+	onClose = function(_, reason)
+		stop("session " .. reason)
+	end,
+})
 
 -- Makes the levels generated from now on use seedFunction(options) as their
 -- seed instead of the fixed seed, until called again with nil. A handler of
@@ -679,15 +739,13 @@ return {
 	atBeat = atBeat,
 	atMusicTime = atMusicTime,
 	callerFile = callerFile,
-	matchesSelection = matchesSelection,
 	missingFiles = missingFiles,
 	observe = observe,
-	parseSelection = parseSelection,
 	play = play,
 	registerTest = registerTest,
+	selectTests = selectTests,
 	send = send,
 	setSeedOverride = setSeedOverride,
 	smallSample = smallSample,
-	start = start,
 	waitForFiles = waitForFiles,
 }

@@ -1,10 +1,11 @@
 # The one way to drive the live game (ADR 0009). Takes the game-instance lock
 # for this call, installs the named mods into the bundle, forces a reload, and
-# with --until checks that the game loaded the new copy, waits for a log line
-# and prints the new NecroDancer.log lines.
+# with --until or COMMAND checks that the game loaded the new copy. With
+# --until it then waits for a log line and prints the new NecroDancer.log
+# lines; with COMMAND it runs COMMAND while it still holds the lock.
 #
-# Usage: live-game-run [--until LINE] [--timeout S] [--stall S]
-#                      [--reload MOD/FILE] [--file MOD/PATH=CONTENT] MOD...
+# Usage: live-game-run [--until LINE] [--timeout S] [--stall S] MOD...
+#        live-game-run MOD... -- COMMAND [ARG...]
 #
 #   --until LINE        wait for the reload, then for a new log line
 #                       containing LINE, then print every log line the call
@@ -14,25 +15,29 @@
 #                       since a crashed or hung game logs nothing; the
 #                       longest silence inside a healthy test run was 36 s,
 #                       hence the default 120; 0 turns the check off
-#   --reload MOD/FILE   the bundle Lua file to change, which forces the game
-#                       to reload it and every mod that requires it; default
-#                       <first MOD>/<first MOD>.lua. The change makes the
-#                       file print "[install-mods] loaded <token>" with a
-#                       token fresh to this call, so a game that loads the
-#                       new copy logs it; it must run when the mod loads
-#   --file MOD/PATH=CONTENT
-#                       create this file in the bundle, holding CONTENT (which
-#                       may span lines), so the mod sees it from its first load
+#   -- COMMAND [ARG...] wait for the reload, then run COMMAND, such as
+#                       `test-harness run`, which talks to the installed
+#                       mods. It inherits the lock on the descriptor that
+#                       ITJ_GAME_LOCK_FD names, and ITJ_GAME_LOG_OFFSET, the
+#                       log's size in bytes before the install, and owns
+#                       stdout. SIGINT, SIGTERM and SIGHUP pass on to it, and
+#                       it gets SIGTERM if this call dies. A process it
+#                       leaves running keeps the lock.
 #
-# Without --until, it installs and returns, before the game loads anything.
-# With --until it also fails fast when a script in the bundle fails to load,
-# which can leave the game on its error screen until a good install loads.
+# The reload goes through <first MOD>/<first MOD>.lua: the install makes it
+# print "[install-mods] loaded <token>" with a token fresh to this call, so a
+# game that loads the new copy logs it; it must run when the mod loads.
+#
+# Without --until or COMMAND, it installs and returns, before the game loads
+# anything. With either it also fails when a script in the bundle fails to
+# load, which can leave the game on its error screen until a good install
+# loads; --until fails at once.
 # Exit status: 0 when the install succeeded and LINE (if given) appeared, 1
 # when LINE timed out, 2 when the game stopped responding, 3 when the call
 # failed before waiting (bad usage, a missing variable, log or lock directory,
 # the lock busy, or a failed install), 4 when the game kept logging but did
 # not load the new copy of the reload file in time, and 5 when a bundled
-# script failed to load. Progress goes to stderr.
+# script failed to load. Otherwise COMMAND's status. Progress goes to stderr.
 #
 # Environment:
 #   COTN_LOG                       the game's NecroDancer.log
@@ -61,7 +66,7 @@
 
 usage() {
 	echo "live-game-run: $1" >&2
-	echo "usage: live-game-run [--until LINE] [--timeout S] [--stall S] [--reload MOD/FILE] [--file MOD/PATH=CONTENT] MOD..." >&2
+	echo "usage: live-game-run [--until LINE] [--timeout S] [--stall S] MOD... [-- COMMAND [ARG...]]" >&2
 	exit 3
 }
 
@@ -71,13 +76,19 @@ timeoutSeconds=$defaultTimeout
 stallSeconds=${ITJ_GAME_STALL_SECONDS:-120}
 reloadSeconds=${ITJ_GAME_RELOAD_SECONDS:-30}
 bundleName=${ITJ_BUNDLE_NAME:-DevBundle}
-reload=""
-extraFile=""
-extraContent=""
 mods=()
+command=()
 while (($# > 0)); do
 	case $1 in
-	--until | --timeout | --stall | --reload | --file)
+	--)
+		shift
+		command=("$@")
+		if ((${#command[@]} == 0)); then
+			usage "-- needs a COMMAND"
+		fi
+		break
+		;;
+	--until | --timeout | --stall)
 		if (($# < 2)); then
 			usage "$1 needs a value"
 		fi
@@ -90,19 +101,6 @@ while (($# > 0)); do
 			;;
 		--stall)
 			stallSeconds=$2
-			;;
-		--reload)
-			reload=$2
-			;;
-		--file)
-			if [[ -n $extraFile ]]; then
-				usage "--file may be given once"
-			fi
-			if [[ $2 != */*=* ]]; then
-				usage "--file needs MOD/PATH=CONTENT, got '$2'"
-			fi
-			extraFile=${2%%=*}
-			extraContent=${2#*=}
 			;;
 		esac
 		shift 2
@@ -126,9 +124,10 @@ fi
 if [[ ! $reloadSeconds =~ ^[0-9]+$ ]]; then
 	usage "ITJ_GAME_RELOAD_SECONDS takes whole seconds"
 fi
-if [[ -z $reload ]]; then
-	reload="${mods[0]}/${mods[0]}.lua"
+if [[ -n $untilLine ]] && ((${#command[@]} > 0)); then
+	usage "--until and COMMAND do not go together"
 fi
+reload="${mods[0]}/${mods[0]}.lua"
 
 # Under set -u a missing variable or file would exit 1, which reads as a
 # timeout, so check them before taking the lock.
@@ -164,19 +163,18 @@ fi
 echo "pid=$$ command=live-game-run mods=${mods[*]} started=$(date -Is)" >"$lockFile"
 
 baseline=$(wc -l <"$COTN_LOG")
+baselineBytes=$(stat -c %s "$COTN_LOG")
 
 # install-mods's stdout would mix into the log lines this prints.
 reloadToken="$(date +%s%N)-$$"
 export ITJ_BUNDLE_NAME=$bundleName
 export ITJ_BUNDLE_RELOAD_TRIGGER=$reload
 export ITJ_BUNDLE_RELOAD_TOKEN=$reloadToken
-export ITJ_BUNDLE_EXTRA_FILE=$extraFile
-export ITJ_BUNDLE_EXTRA_CONTENT=$extraContent
 if ! install-mods "${mods[@]}" >&2; then
 	exit 3
 fi
 
-if [[ -z $untilLine ]]; then
+if [[ -z $untilLine ]] && ((${#command[@]} == 0)); then
 	exit 0
 fi
 
@@ -232,8 +230,34 @@ waitForLine() {
 	done
 }
 
+# runCommand: runs COMMAND with the lock and the log offset, passing on the
+# signals that would end this call, and returns its status. setpriv sends it
+# SIGTERM if this call dies without passing one on, e.g. of SIGKILL.
+runCommand() {
+	local pid status signal
+	export ITJ_GAME_LOCK_FD=9
+	export ITJ_GAME_LOG_OFFSET=$baselineBytes
+	setpriv --pdeathsig TERM -- "${command[@]}" &
+	pid=$!
+	for signal in INT TERM HUP; do
+		# shellcheck disable=SC2064 # pid and signal are fixed now
+		trap "kill -$signal $pid 2>/dev/null" "$signal"
+	done
+	# A trapped signal ends the wait early, so wait again until COMMAND exits.
+	status=0
+	wait "$pid" || status=$?
+	while ((status > 128)) && kill -0 "$pid" 2>/dev/null; do
+		status=0
+		wait "$pid" || status=$?
+	done
+	trap - INT TERM HUP
+	return "$status"
+}
+
 SECONDS=0
 waitStatus=0
+# Once COMMAND has run, its status is its own, and it has said why it failed.
+ranCommand=0
 # The game can stop noticing changes to the bundle while still running and
 # logging, and then never reloads, so a stale copy of the mods would answer
 # the wait. The token is fresh to this call, so seeing it shows the game
@@ -242,12 +266,15 @@ waitForLine "[install-mods] loaded $reloadToken" "$reloadSeconds" || waitStatus=
 if ((waitStatus == 1)); then
 	waitStatus=4
 	echo "live-game-run: the game did not load the installed mods within ${reloadSeconds}s: $reload never printed its reload token. The game has likely stopped noticing changes to $bundleName; turn $bundleName off and on in the game's mods menu, or restart the game, and re-run." >&2
+elif ((waitStatus == 0)) && ((${#command[@]} > 0)); then
+	ranCommand=1
+	runCommand || waitStatus=$?
 elif ((waitStatus == 0)); then
 	waitForLine "$untilLine" "$timeoutSeconds" || waitStatus=$?
 fi
 # A script that fails to load without stopping the game lets the suite
 # finish without its tests.
-if ((waitStatus == 0)) && [[ -n $(newLinesMatching "$loadError") ]]; then
+if ((waitStatus == 0 || ranCommand)) && [[ -n $(newLinesMatching "$loadError") ]]; then
 	waitStatus=5
 fi
 if ((waitStatus == 5)); then
@@ -267,6 +294,9 @@ if ((waitStatus == 5)); then
 	fi
 	echo "live-game-run: the game failed to load $script: $cause. Fix it and re-run; a good install clears the game's error screen. Log lines from the error:" >&2
 	tail -n "+$((baseline + 1))" "$COTN_LOG" | grep -F -A 29 -m 1 "$from" >&2 || true
+elif ((ranCommand)); then
+	# COMMAND has said why it failed; the messages below are for --until.
+	:
 elif ((waitStatus == 1)); then
 	echo "live-game-run: timed out after ${timeoutSeconds}s waiting for '$untilLine'" >&2
 elif ((waitStatus == 2)); then
@@ -304,6 +334,8 @@ if [[ ${ITJ_BUNDLE_STAMP_ALL:-} == 1 ]] && ((waitStatus != 4 && waitStatus != 5)
 	reportStamps
 fi
 
-tail -n "+$((baseline + 1))" "$COTN_LOG"
+if ((${#command[@]} == 0)); then
+	tail -n "+$((baseline + 1))" "$COTN_LOG"
+fi
 echo "live-game-run: ${mods[*]} took ${SECONDS} of ${timeoutSeconds} s" >&2
 exit "$waitStatus"

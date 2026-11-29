@@ -1,6 +1,6 @@
 # Behavior test for live-game-run: its game-instance lock, its check that the
 # game loaded the install, its wait for a log line (timeout, stall, and the
-# slice of new lines it prints) and its install options. Needs no live game:
+# slice of new lines it prints) and the COMMAND it runs under the lock. Needs no live game:
 # it fakes the game, the log and the mods directory, and holds the lock from
 # outside. Expects `live-game-run` on PATH and FAKE_GAME naming
 # test-fake-game.bash.
@@ -158,40 +158,107 @@ if [ ! -d "$bundle/Alpha" ] || [ ! -d "$bundle/Beta" ]; then
 	fail "the mods were not installed: $(ls "$bundle")"
 fi
 
-# The reload defaults to the first mod's entry script, and --reload picks
-# another. Each call prefixes the file's first line with a print of a fresh
-# token, keeping its line numbers.
+# The reload goes through the first mod's entry script. Each call prefixes
+# the file's first line with a print of a fresh token, keeping its line
+# numbers.
 trigger='print("[install-mods] loaded '
 if [ "$(sed -n 1p "$bundle/Alpha/Alpha.lua")" = "-- Alpha" ] || ! grep -qF -- "$trigger" "$bundle/Alpha/Alpha.lua"; then
-	fail "the default reload did not prefix Alpha/Alpha.lua:" "$(cat "$bundle/Alpha/Alpha.lua")"
+	fail "the reload did not prefix Alpha/Alpha.lua:" "$(cat "$bundle/Alpha/Alpha.lua")"
 fi
 if [ "$(wc -l <"$bundle/Alpha/Alpha.lua")" != 1 ] || [[ "$(cat "$bundle/Alpha/Alpha.lua")" != *"; -- Alpha" ]]; then
 	fail "the reload changed Alpha/Alpha.lua's lines:" "$(cat "$bundle/Alpha/Alpha.lua")"
 fi
-live-game-run --reload Beta/Beta.lua Alpha Beta 2>/dev/null || fail "--reload Beta/Beta.lua failed"
-if ! grep -qF -- "$trigger" "$bundle/Beta/Beta.lua"; then
-	fail "--reload did not touch Beta/Beta.lua"
-fi
-if grep -qF -- "$trigger" "$bundle/Alpha/Alpha.lua"; then
-	fail "--reload Beta/Beta.lua also touched the default"
+if grep -qF -- "$trigger" "$bundle/Beta/Beta.lua"; then
+	fail "the reload touched Beta/Beta.lua too"
 fi
 
-# A reload file the mods lack would reload nothing, so it fails the install.
-status=0
-stderr=$(live-game-run --reload Alpha/missing.lua Alpha 2>&1 >/dev/null) || status=$?
-if ((status != 3)); then
-	fail "a missing reload file did not exit 3 (status $status); stderr was:" "$stderr"
-fi
-
-# A reload file that is not Lua cannot print the token, so it fails the
+# A first mod without an entry script would reload nothing, so it fails the
 # install.
-echo "data" >"$ITJ_MODS_ROOT/Alpha/data.txt"
+mkdir -p "$ITJ_MODS_ROOT/Gamma"
+echo '{"namespace":"Gamma","name":"Gamma","synchronyVersion":"1.0"}' >"$ITJ_MODS_ROOT/Gamma/mod.json"
 status=0
-stderr=$(live-game-run --reload Alpha/data.txt Alpha 2>&1 >/dev/null) || status=$?
-rm "$ITJ_MODS_ROOT/Alpha/data.txt"
-if ((status != 3)) || ! grep -qF "not a Lua file" <<<"$stderr"; then
-	fail "a non-Lua reload file did not exit 3 naming it (status $status); stderr was:" "$stderr"
+stderr=$(live-game-run Gamma Alpha 2>&1 >/dev/null) || status=$?
+rm -r "$ITJ_MODS_ROOT/Gamma"
+if ((status != 3)) || ! grep -qF "Gamma/Gamma.lua is not a file" <<<"$stderr"; then
+	fail "a first mod without an entry script did not exit 3 naming it (status $status); stderr was:" "$stderr"
 fi
+
+# A mod's HostOnly/ directory stays out of the bundle.
+mkdir -p "$ITJ_MODS_ROOT/Alpha/HostOnly"
+echo "print('host')" >"$ITJ_MODS_ROOT/Alpha/HostOnly/cli.py"
+live-game-run Alpha 2>/dev/null || fail "an install with HostOnly/ failed"
+rm -r "$ITJ_MODS_ROOT/Alpha/HostOnly"
+if [ -e "$bundle/Alpha/HostOnly" ]; then
+	fail "HostOnly/ was installed"
+fi
+
+# COMMAND runs once the game loaded the install, holding the lock through
+# ITJ_GAME_LOCK_FD, with the log's size before the install in
+# ITJ_GAME_LOG_OFFSET; it owns stdout, and its status is the call's.
+# The install must land in a later second than the last: rsync's quick check
+# compares size and whole-second mtime, and the reload file has the same size.
+sleep 1.1
+echo "before the call" >>"$COTN_LOG"
+size=$(stat -c %s "$COTN_LOG")
+status=0
+# shellcheck disable=SC2016 # expanded by the command's shell
+stdout=$(live-game-run Alpha -- bash -c '
+	flock --nonblock "$ITJ_GAME_LOCK_FD" || exit 90
+	if flock --nonblock "$ITJ_GAME_LOCK_FILE" true; then exit 91; fi
+	grep -qF "[install-mods] loaded" "$COTN_LOG" || exit 92
+	echo "offset=$ITJ_GAME_LOG_OFFSET"
+	exit 7' 2>/dev/null) || status=$?
+if ((status != 7)) || [ "$stdout" != "offset=$size" ]; then
+	fail "COMMAND did not run with the lock and the log offset (status $status); stdout was:" "$stdout"
+fi
+
+# --until and COMMAND do not go together, and -- needs a COMMAND.
+for args in "--until x Alpha -- true" "Alpha --"; do
+	status=0
+	# shellcheck disable=SC2086 # split on purpose
+	live-game-run $args 2>/dev/null || status=$?
+	if ((status != 3)); then
+		fail "live-game-run $args was no usage error (status $status)"
+	fi
+done
+
+# runCommandUntilKilled SIGNAL: starts live-game-run with a COMMAND that
+# records the SIGTERM it gets, then sends live-game-run SIGNAL once COMMAND
+# runs.
+runCommandUntilKilled() {
+	rm -f "$scratch/started" "$scratch/terminated"
+	# A later second than the last install, as above.
+	sleep 1.1
+	# shellcheck disable=SC2016 # expanded by the command's shell
+	live-game-run Alpha -- bash -c '
+		trap "touch \"$0/terminated\"; exit 0" TERM
+		touch "$0/started"
+		# Without the lock, which it would keep after COMMAND exits.
+		sleep 30 9>&- &
+		wait' "$scratch" >/dev/null 2>&1 &
+	local pid=$! tries=0
+	while [ ! -e "$scratch/started" ]; do
+		sleep 0.05
+		tries=$((tries + 1))
+		if ((tries > 200)); then
+			fail "COMMAND never started"
+		fi
+	done
+	kill "-$1" "$pid"
+	tries=0
+	while [ ! -e "$scratch/terminated" ]; do
+		sleep 0.05
+		tries=$((tries + 1))
+		if ((tries > 100)); then
+			fail "SIG$1 to live-game-run did not reach COMMAND as SIGTERM"
+		fi
+	done
+	wait "$pid" 2>/dev/null
+}
+
+# SIGTERM passes on to COMMAND, and so does live-game-run's death.
+runCommandUntilKilled TERM
+runCommandUntilKilled KILL
 
 # A game that keeps logging but never loads the install fails with exit 4 and
 # the instruction to toggle the bundle, rather than reading the stale copy's
@@ -207,19 +274,6 @@ if ((status != 4)); then
 fi
 if ! grep -qF "did not load the installed mods" <<<"$stderr" || ! grep -qF "off and on in the game's mods menu" <<<"$stderr"; then
 	fail "a game that did not load the install did not say so; stderr was:" "$stderr"
-fi
-
-# --file creates the file with its multi-line content, and a later install
-# without it removes it.
-live-game-run --file "Alpha/notes.txt=first line
-second=line" Alpha 2>/dev/null || fail "--file failed"
-if [ "$(cat "$bundle/Alpha/notes.txt")" != "first line
-second=line" ]; then
-	fail "--file wrote the wrong content:" "$(cat "$bundle/Alpha/notes.txt")"
-fi
-live-game-run Alpha 2>/dev/null || fail "a reinstall failed"
-if [ -e "$bundle/Alpha/notes.txt" ]; then
-	fail "a reinstall without --file kept the file"
 fi
 
 # A game whose log goes silent fails fast with exit 2 and the restart

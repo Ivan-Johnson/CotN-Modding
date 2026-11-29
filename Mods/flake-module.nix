@@ -10,7 +10,8 @@ let
                 pkgs.runCommand drvName { nativeBuildInputs = [ pkgs.zip ]; } ''
                         mkdir -p "$out"
                         cd ${./.}/${name}
-                        zip -qr "$out/${name}.zip" .
+                        # HostOnly/ runs outside the game (ADR 0011).
+                        zip -qr "$out/${name}.zip" . -x 'HostOnly/*'
                 '';
 
         helloWorldModZip = mkModZip "HelloWorld" "hello-world-mod-zip";
@@ -18,8 +19,13 @@ let
         # Not shipped to players; a generic test-running framework that
         # HelloWorld (and any other mod under test) optionally requires at
         # load-time to register and run its behavioral tests. See
-        # `Mods/TestFramework`.
+        # `Mods/TestFramework`. It requires IpcFramework, so the two install
+        # together.
         testFrameworkZip = mkModZip "TestFramework" "test-framework-zip";
+
+        # Not shipped to players either; the channels between a mod and a
+        # program on the host (ADR 0010).
+        ipcFrameworkZip = mkModZip "IpcFramework" "ipc-framework-zip";
 
         # Static analysis of every mod's Lua, catching syntax errors and
         # undefined globals (e.g. a typo'd event name) without needing the
@@ -91,6 +97,21 @@ let
                                 touch "$out"
                         '';
 
+        # Runs the real IpcFramework, both sides, against each other in a fake
+        # game; see `Mods/LiveGame/test-ipc.py`.
+        ipcTest =
+                pkgs.runCommand "cotn-ipc-test"
+                        {
+                                nativeBuildInputs = [
+                                        pkgs.luajit
+                                        pkgs.python3
+                                ];
+                        }
+                        ''
+                                python3 ${./.}/LiveGame/test-ipc.py
+                                touch "$out"
+                        '';
+
         # Runs the bytecode parser behind `ScrapeGameData` under plain
         # LuaJIT; see `Mods/LiveGame/test-bytecode-api.lua`.
         bytecodeApiTest =
@@ -135,6 +156,17 @@ let
                 text = builtins.readFile ./LiveGame/live-game-run.bash;
         };
 
+        # Runs the installed tests through TestFramework's channel; see
+        # `Mods/TestFramework/HostOnly/test-harness.py`. It runs from the
+        # store's copy of Mods/, where it finds the IpcFramework client.
+        testHarness = pkgs.writeShellApplication {
+                name = "test-harness";
+                runtimeInputs = [ pkgs.python3 ];
+                text = ''
+                        exec python3 ${./.}/TestFramework/HostOnly/test-harness.py "$@"
+                '';
+        };
+
         # Notifies the desktop when the game's log goes idle; see
         # `Mods/LiveGame/cotn-log-idle-notify.bash`.
         logIdleNotify = pkgs.writeShellApplication {
@@ -174,9 +206,12 @@ let
                 runtimeInputs = [
                         pkgs.coreutils
                         pkgs.git
+                        pkgs.gawk
                         pkgs.gnugrep
+                        pkgs.util-linux
                         impureScope
                         liveGameRun
+                        testHarness
                 ];
                 text = builtins.readFile ./LiveGame/itj-impure-tests.bash;
         };
@@ -234,6 +269,7 @@ in
         packages = {
                 hello-world-mod = helloWorldModZip;
                 test-framework = testFrameworkZip;
+                ipc-framework = ipcFrameworkZip;
         };
 
         checks = {
@@ -241,6 +277,7 @@ in
                 mods-layout = modsLayout;
                 claim-tests-layout = claimTestsLayout;
                 bytecode-api = bytecodeApiTest;
+                ipc = ipcTest;
                 bundle-layout = bundleLayoutTest;
                 live-game-run = liveGameRunTest;
                 impure-tests = impureTestsTest;
@@ -252,6 +289,12 @@ in
                         type = "app";
                         program = "${liveGameRun}/bin/live-game-run";
                         meta.description = "Lock the game, install the named mods as one bundle mod and reload: nix run .#live-game-run -- [--until LINE] Foo Bar";
+                };
+
+                test-harness = {
+                        type = "app";
+                        program = "${testHarness}/bin/test-harness";
+                        meta.description = "Run the installed tests in the live game, stopping them on SIGTERM: nix run .#test-harness -- run [SELECTOR...]";
                 };
 
                 itj-impure-tests = {
@@ -272,6 +315,7 @@ in
                         impureTests
                         liveGameRun
                         logIdleNotify
+                        testHarness
 
                         # For packaging mods
                         pkgs.zip

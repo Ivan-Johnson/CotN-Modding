@@ -1,12 +1,13 @@
 # Runs the live tests: each pass installs its mods through live-game-run,
-# which locks the game for that pass, waits for the suite and hands back the
-# new log lines; this script prints them and judges the results.
+# which locks the game for that pass and runs the suite in it with
+# `test-harness run`, which prints the new log lines; this script prints them
+# and judges the results.
 #
 # Usage: `itj-impure-tests --help`; the text lives in usage() below.
 # `build-release` shows the last line of a successful run, so keep the totals
 # line last.
 #
-# A run has up to two passes, each one install and one reload: the code pass
+# A run has up to two passes, each one install and one suite: the code pass
 # installs every code-test mod (a mod with a `tests.lua` or `*-tests.lua`), and
 # the claim pass installs ClaimTests without them, so their gameplay code never
 # changes a claim test's level
@@ -153,40 +154,34 @@ done
 # selected name.
 nameMissing=0
 
+# The mods every pass installs. TestFramework comes first: live-game-run
+# checks the install loaded through the first mod's entry script.
+frameworkMods=(TestFramework IpcFramework)
+
 # Each verdict's count over every pass, for the summary line.
 declare -A counts=([PASS]=0 [XFAIL]=0 [FAIL]=0 [XPASS]=0)
 
-# runPass SELECTION EXPECTED MOD...: installs the mods with the framework and
-# runs the selection (empty for every registered test, a bare test name, or
-# `file: a.lua b.lua`, optionally followed by a `small-samples-except:` line)
-# once each of the EXPECTED test files (space-separated basenames) has
-# registered a test. Prints the new log lines, adds their
-# results to counts and returns non-zero unless every selected test passed.
+# runPass "MOD..." ARG...: installs the mods (a space-separated list) with
+# the framework and runs `test-harness run ARG...` in the same lock. Prints
+# the new log lines, adds their results to counts and returns non-zero
+# unless every selected test passed.
 runPass() {
-        local selection=$1 expected=$2
-        shift 2
-        local runStatus newOutput resultLines duplicates runArgs verdict found
+        local mods=$1
+        shift
+        local runStatus newOutput resultLines duplicates verdict found
+        local -a modList
+        read -ra modList <<<"$mods"
         nameMissing=0
 
-        # The framework reads the expected files and the selection from this
-        # file in the bundle. The expected files make the suite wait out the
-        # reload batches of a changed mod set; see EXPECT_TIMEOUT_TICKS in
-        # TestFramework/api.lua.
-        #
-        # The reload goes through api.lua, rather than an entry script. api.lua
-        # is the module every mod under test requires at load-time to register
-        # its tests, so changing it cascades a reload of every mod that
-        # successfully required it, re-running their registerTest() calls, and
-        # the suite reruns even with no new changes.
-        #
         # runPass runs in a `||` list, where errexit is off, so check each step.
-        runArgs=(--until "[TestFramework] Test suite completed")
-        runArgs+=(--reload TestFramework/api.lua)
-        runArgs+=(--file "TestFramework/selected-test.txt=expect: $expected
-$selection")
+        # setpriv stops the pass, and with it the suite, if this script dies.
         runStatus=0
-        newOutput=$(live-game-run "${runArgs[@]}" "$@" TestFramework) || runStatus=$?
+        newOutput=$(setpriv --pdeathsig TERM live-game-run "${frameworkMods[@]}" "${modList[@]}" -- test-harness run "$@") || runStatus=$?
         echo "$newOutput"
+
+        # A reload during the suite restarts it, and its tests report again;
+        # only the last start counts.
+        newOutput=$(awk '/^test-harness: suite restarted$/ { kept = ""; next } { kept = kept $0 "\n" } END { printf "%s", kept }' <<<"$newOutput")
 
         # Count before any early return, so a failed pass's results still
         # reach the summary.
@@ -196,26 +191,22 @@ $selection")
                 counts[$verdict]=$((counts[$verdict] + found))
         done
 
-        # live-game-run has already said why on stderr, such as the restart
-        # instruction when the game stopped responding, or the script that
-        # failed to load.
+        if grep -qF "no registered test matches this selector" <<<"$newOutput"; then
+                nameMissing=1
+                return 1
+        fi
+
+        # live-game-run or test-harness has already said why on stderr, such
+        # as the restart instruction when the game stopped responding, the
+        # script that failed to load, or the failure count.
         if ((runStatus != 0)); then
                 echo "Test suite did not complete"
                 return 1
         fi
 
-        # Each reload batch reports a missing name again, so stop before the
-        # duplicate check.
-        if grep -qF "no registered test has this name" <<<"$newOutput"; then
-                nameMissing=1
-                return 1
-        fi
-
-        # A test that reports twice was queued twice (a reload registered it
-        # again, or started the suite twice), so the pass is not the single
-        # fixed-seed run the tests assume. Compare names, not whole lines: a
-        # suite started twice can fail a test, then pass it and complete with
-        # 0 failures.
+        # A test that reports twice was queued twice, so the pass is not the
+        # single fixed-seed run the tests assume. Compare names, not whole
+        # lines: a test can fail, then pass.
         if [ -z "$resultLines" ]; then
                 echo "itj-impure-tests: the pass printed no PASS/FAIL lines" >&2
                 return 1
@@ -226,26 +217,26 @@ $selection")
                 echo "$duplicates" >&2
                 return 1
         fi
-
-        if ! grep -qE '\[TestFramework\] Test suite completed: 0 failure\(s\)' <<<"$newOutput"; then
-                echo "itj-impure-tests: test suite reported failures" >&2
-                return 1
-        fi
 }
 
-# Each pass's mods and selection; an empty selection runs every test the
-# pass's mods register.
-codeSelection=""
-claimSelection=""
+# Each pass's `test-harness run` arguments; with no selector it runs every
+# test the pass's mods register.
+codeArgs=(--expect "${codeFiles[@]}")
+claimArgs=(--expect "${claimFiles[@]}")
 runCode=1
 runClaim=1
+if ((${#codeFiles[@]} == 0)); then
+        codeArgs=()
+fi
+if ((${#claimFiles[@]} == 0)); then
+        claimArgs=()
+        runClaim=0
+fi
 
 if [ "$mode" = small-samples ]; then
         IFS=, read -ra fullList <<<"${2:-}"
-        smallSamples="small-samples-except: ${fullList[*]}"
-        codeSelection=$smallSamples
-        claimSelection="file: ${claimFiles[*]}
-$smallSamples"
+        codeArgs+=(--small-samples-except "${fullList[@]}")
+        claimArgs+=(--small-samples-except "${fullList[@]}" -- "${claimFiles[@]}")
 elif [ "$mode" = files ]; then
         codeList=()
         claimList=()
@@ -259,18 +250,15 @@ elif [ "$mode" = files ]; then
         done
         runCode=$((${#codeList[@]} > 0))
         runClaim=$((${#claimList[@]} > 0))
-        codeSelection="file: ${codeList[*]}"
-        claimSelection="file: ${claimList[*]}"
+        codeArgs+=(-- "${codeList[@]}")
+        claimArgs+=(-- "${claimList[@]}")
 elif [ "$mode" = name ]; then
-        codeSelection=$1
-        claimSelection=$1
+        codeArgs+=(-- "$1")
+        claimArgs+=(-- "$1")
 else
         # Without a selection the claim pass would also run the framework's
         # own tests, which the code pass already ran.
-        claimSelection="file: ${claimFiles[*]}"
-fi
-if ((${#claimFiles[@]} == 0)); then
-        runClaim=0
+        claimArgs+=(-- "${claimFiles[@]}")
 fi
 
 status=0
@@ -285,19 +273,19 @@ while ((status == 0 && round < repeat)); do
                 # most named runs explore the game, and fall back to the code
                 # pass; later rounds skip a claim pass that lacked the name.
                 if ((runClaim)); then
-                        runPass "$claimSelection" "${claimFiles[*]}" ClaimTests || status=$?
+                        runPass ClaimTests "${claimArgs[@]}" || status=$?
                 fi
                 if ((!runClaim || nameMissing)); then
                         runClaim=0
                         status=0
-                        runPass "$codeSelection" "${codeFiles[*]}" "${codeMods[@]}" || status=$?
+                        runPass "${codeMods[*]}" "${codeArgs[@]}" || status=$?
                 fi
         else
                 if ((runCode)); then
-                        runPass "$codeSelection" "${codeFiles[*]}" "${codeMods[@]}" || status=1
+                        runPass "${codeMods[*]}" "${codeArgs[@]}" || status=1
                 fi
                 if ((runClaim)); then
-                        runPass "$claimSelection" "${claimFiles[*]}" ClaimTests || status=1
+                        runPass ClaimTests "${claimArgs[@]}" || status=1
                 fi
         fi
 done

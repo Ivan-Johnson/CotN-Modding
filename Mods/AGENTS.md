@@ -1,8 +1,10 @@
 # Mods
 
 The Synchrony mods themselves: `HelloWorld`, `MarvTheCowardlySheep`,
-`ScrapeGameData`, and `TestFramework`, a generic, reusable test-running
-framework any mod can optionally contribute test cases to.
+`ScrapeGameData`, `TestFramework`, a generic, reusable test-running
+framework any mod can optionally contribute test cases to, and
+`IpcFramework`, which mods require to talk to a program on the host from
+the running game.
 
 ## Map
 
@@ -15,9 +17,14 @@ do not: each group's role and what it is coupled to.
   `AuthoredDocs/Src/<page>.md` and nothing else; the `claim-tests-layout`
   check requires the page. The test run never installs it beside a
   code-test mod (ADR 0008).
-* `TestFramework/`: the test framework. `api.lua` holds the test contract,
+* `TestFramework/`: the test framework. `api.lua` holds the test contract
+  and the `test-harness` channel's `run` and `stop` procedures,
   `fixtures.lua` the shared helpers, and `TestFramework.lua` the framework's
-  self-tests and the suite start.
+  self-tests. No suite starts on load; `HostOnly/test-harness.py`, the
+  `test-harness` CLI, starts one.
+* `IpcFramework/`: the channels between a mod and a program on the host
+  (ADR 0010). `ipc.lua` is the mod's side and documents the format;
+  `HostOnly/ipc_client.py` is the host's side, which `test-harness` uses.
 * `MarvTheCowardlySheep/`: the character mod for Muriel and her sheep
   Marv, and its code tests in `marv-tests.lua`. Its game-design terms are in
   its own `GLOSSARY.md`.
@@ -27,23 +34,23 @@ do not: each group's role and what it is coupled to.
   live tests, plus the offline tests. It is not a mod.
   * `live-game-run.bash`: the one way to drive the live game (ADR 0009). It
     locks the game, installs, reloads, checks that the game loaded the
-    install, and waits for a log line.
+    install, and waits for a log line or runs a COMMAND, such as
+    `test-harness run`, inside the lock.
   * `install-mods.bash` and `bundle-layout.lua`: the dev install into one
     bundle mod (ADR 0004), internal to `live-game-run`. `bundle-layout.lua`
     also runs the `mods-layout` check, and checks the installing mods again
     before each install, for edits the flake check has not seen.
-  * `itj-impure-tests.bash`: the live test run. It is coupled to
-    `TestFramework/api.lua` both ways: it parses the result and completion
-    lines `api.lua` prints, and has `live-game-run` write the
-    `selected-test.txt` that `api.lua` reads. `itj-impure-scope.bash`
+  * `itj-impure-tests.bash`: the live test run, each pass one
+    `live-game-run ... -- test-harness run`. It parses the result lines
+    `TestFramework/api.lua` prints. `itj-impure-scope.bash`
     decides when `build-release` runs it. Its last line totals the run's
     results, and `build-release` shows that line when the run passes, so
     keep it last.
   * `test-<name>.*`: the offline test of `<name>`, run by `nix flake check`,
     except `test-fake-game.bash`, the fake game those tests share.
-    `test-bytecode-api.lua` tests `ScrapeGameData/BytecodeApi.lua`; it lives
-    here because everything under a mod's directory is installed into the
-    game. Changing one runs no live test (ADR 0008).
+    `test-bytecode-api.lua` tests `ScrapeGameData/BytecodeApi.lua`, and
+    `test-ipc.py` with `test-ipc-game.lua` tests `IpcFramework`, both sides.
+    Changing one runs no live test (ADR 0008).
 * `flake-module.nix`: wires everything above into packages, checks, apps and
   the dev shell, and exports `liveGame` (`liveGameRun`) to
   `GameData/flake-module.nix`.
@@ -70,11 +77,12 @@ do not: each group's role and what it is coupled to.
 
 * `nix run .#itj-impure-tests` is the whole inner dev loop: in one pass it
   installs every code-test mod (each mod with a `tests.lua` or
-  `*-tests.lua`) and `TestFramework` with `live-game-run`, and in a
-  second pass `ClaimTests` and `TestFramework`. Each pass locks the game,
-  forces `TestFramework` to reload so its test run fires (in the dev
-  shell, every installed Lua file, as `ITJ_BUNDLE_STAMP_ALL` is set),
-  waits for the suite, and prints only the new `NecroDancer.log` lines. The run's last
+  `*-tests.lua`), `TestFramework` and `IpcFramework` with `live-game-run`,
+  and in a second pass `ClaimTests` and the two frameworks. Each pass locks
+  the game, installs (in the dev shell, reloading every installed Lua file,
+  as `ITJ_BUNDLE_STAMP_ALL` is set), runs the suite with `test-harness run`,
+  and prints only the new `NecroDancer.log` lines. A SIGTERM, or even a
+  SIGKILL, to the run stops the suite in the game. The run's last
   line totals both passes, and every round with `--repeat`, e.g.
   `itj-impure-tests: all tests pass: 132 PASS,
   3 XFAIL, 0 FAIL, 0 XPASS`; read that rather than counting lines in
@@ -115,6 +123,8 @@ do not: each group's role and what it is coupled to.
 * Write a require of a mod's own modules as `require "<Mod>.<path>"` or
   `pcall(require, "<Mod>.<path>")`, so the install-time rewrite finds it; any
   other string naming a mod's modules fails the `mods-layout` check.
+* A mod's `HostOnly/` directory holds the programs that run on the host for
+  it, such as its CLI; it is never installed, nor zipped (ADR 0011).
 * Name an event handler with letters and digits, starting with a letter:
   the game rejects a name with `_`, `-` or `.`, and the script then fails to
   load. The `mods-layout` check rejects such a literal name.

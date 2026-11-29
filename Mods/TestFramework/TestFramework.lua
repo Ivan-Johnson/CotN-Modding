@@ -1,7 +1,6 @@
 local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Map = require "necro.game.object.Map"
 local Music = require "necro.audio.Music"
-local Tick = require "necro.cycles.Tick"
 
 local api = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
@@ -74,70 +73,48 @@ explicitFileTest = {
 }
 api.registerTest(explicitFileTest)
 
+-- The selectors of the `run` procedure: a name, a mod, a basename, MOD#STEM.
 api.registerTest({
-	name = "fileSelectionMatching",
+	name = "selectorMatching",
 	onLoad = function()
-		local files = { ["a-tests.lua"] = true }
-		assert(api.matchesSelection("files", files, { file = "a-tests.lua" }), "tagged file not selected")
-		assert(not api.matchesSelection("files", files, { file = "b-tests.lua" }), "other file selected")
-		assert(api.matchesSelection("files", files, {}), "an untagged test was not selected")
-		assert(api.matchesSelection("name", "x", { name = "x" }), "named test not selected")
-		assert(not api.matchesSelection("name", "x", { name = "y" }), "other name selected")
+		local a = { name = "a", mod = "Alpha", file = "a-tests.lua" }
+		local b = { name = "b", mod = "Beta", file = "b-tests.lua" }
+		local untagged = { name = "untagged" }
+		local testList = { a, b, untagged }
+		local function names(selectors)
+			local selected, unmatched = api.selectTests(selectors, testList)
+			local result = {}
+			for _, test in ipairs(selected) do
+				result[#result + 1] = test.name
+			end
+			return table.concat(result, " ") .. " | " .. table.concat(unmatched, " ")
+		end
+		local function check(selectors, expected)
+			local actual = names(selectors)
+			assert(actual == expected, table.concat(selectors, ",") .. " selected " .. actual)
+		end
+		check({}, "a b untagged | ")
+		check({ "a-tests.lua" }, "a untagged | ")
+		check({ "b" }, "b | ")
+		check({ "Alpha" }, "a | ")
+		check({ "Beta#b-tests" }, "b | ")
+		check({ "Alpha#b-tests" }, " | Alpha#b-tests")
+		check({ "a", "Beta" }, "a b | ")
+		check({ "nobody" }, " | nobody")
+		-- An untagged test alone does not satisfy a file selector.
+		check({ "c-tests.lua" }, "untagged | c-tests.lua")
 	end,
 })
 
--- A set's keys, sorted and joined by spaces, so a failing assert shows them.
-local function setText(set)
-	if set == nil then
-		return "<nil>"
-	end
-	local keys = {}
-	for key in pairs(set) do
-		keys[#keys + 1] = key
-	end
-	table.sort(keys)
-	return table.concat(keys, " ")
-end
-
--- The inputs are the shapes `runPass` in `Mods/LiveGame/itj-impure-tests.bash`
--- writes: an `expect:` line, then the selection, which may be empty, and a
--- `small-samples-except:` line.
-api.registerTest({
-	name = "selectionParsing",
+-- registerTest tags a test with its file's mod too.
+local modTagged
+modTagged = {
+	name = "modTagFromCaller",
 	onLoad = function()
-		local kind, selected, expected = api.parseSelection("")
-		assert(kind == nil and selected == nil and expected == nil, "a missing file selected something")
-
-		kind, selected, expected = api.parseSelection("expect: a.lua b.lua\n")
-		assert(kind == nil and selected == nil, "expect: alone made a selection")
-		assert(setText(expected) == "a.lua b.lua", "expected files: " .. setText(expected))
-
-		kind, selected, expected = api.parseSelection("expect: \n")
-		assert(kind == nil and selected == nil, "an empty expect: made a selection")
-		assert(setText(expected) == "", "an empty expect: gave expected files: " .. setText(expected))
-
-		kind, selected, expected = api.parseSelection("expect: a.lua\nobservesFixedSeed\n")
-		assert(kind == "name" and selected == "observesFixedSeed", "name selection: " .. tostring(selected))
-		assert(setText(expected) == "a.lua", "expected files beside a name: " .. setText(expected))
-
-		kind, selected, expected = api.parseSelection("expect: a.lua\nfile: b.lua c.lua\n")
-		assert(kind == "files", "file: line parsed as " .. tostring(kind))
-		assert(setText(selected) == "b.lua c.lua", "selected files: " .. setText(selected))
-		assert(setText(expected) == "a.lua", "expected files beside file: " .. setText(expected))
-
-		local _, _, _, fullSample = api.parseSelection("expect: a.lua\n")
-		assert(fullSample == nil, "no small-samples-except: line, yet small samples")
-
-		kind, _, _, fullSample = api.parseSelection("expect: a.lua\nsmall-samples-except: \n")
-		assert(kind == nil, "an empty small-samples-except: line made a selection")
-		assert(setText(fullSample) == "", "full-sample files: " .. setText(fullSample))
-
-		kind, selected, _, fullSample =
-			api.parseSelection("expect: a.lua\nfile: b.lua\nsmall-samples-except: b.lua c.lua\n")
-		assert(kind == "files" and setText(selected) == "b.lua", "selection beside small samples")
-		assert(setText(fullSample) == "b.lua c.lua", "full-sample files: " .. setText(fullSample))
+		assert(modTagged.mod == "TestFramework", "the mod tag is " .. tostring(modTagged.mod))
 	end,
-})
+}
+api.registerTest(modTagged)
 
 api.registerTest({
 	name = "missingExpectedFiles",
@@ -255,11 +232,4 @@ api.registerTest({
 	end,
 })
 
--- Deferred by one tick so that any other mod's own load-time
--- api.registerTest() call - triggered by this same reload, if this mod's
--- api.lua changed - has a chance to run first: a reload always finishes an
--- entire batch of scripts before the next tick, but does not guarantee this
--- entry script runs last within that batch.
--- luacheck: globals TestFramework_start
-TestFramework_start = Tick.delay(api.start)
-TestFramework_start()
+print("[TestFramework] ready")

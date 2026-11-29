@@ -1,6 +1,7 @@
-# Behavior test for the unit-test entrypoint's verdicts and the mods each pass
-# installs. Needs no live game: it fakes the log and the mods directory, and
-# runs the entrypoint through the real `live-game-run`, whose own lock and wait
+# Behavior test for the unit-test entrypoint's verdicts, the mods each pass
+# installs and the tests it selects. Needs no live game: it fakes the log, the
+# mods directory and TestFramework's channel, and runs the entrypoint through
+# the real `live-game-run` and `test-harness`, whose own lock and wait
 # test-live-game-run.bash covers. Expects `itj-impure-tests` on PATH and
 # FAKE_GAME naming test-fake-game.bash.
 set -u
@@ -20,18 +21,32 @@ export COTN_LOG="$scratch/NecroDancer.log"
 # The dev shell turns stamping on, which changes the fake game's log.
 unset ITJ_BUNDLE_STAMP_ALL
 
-# The repo holds two minimal mods, so each install succeeds.
+# The repo holds minimal mods, so each install succeeds; TestFramework's entry
+# script carries the reload token.
 goodRepo="$scratch/good-repo"
-for mod in HelloWorld TestFramework; do
+for mod in HelloWorld TestFramework IpcFramework; do
 	mkdir -p "$goodRepo/Mods/$mod"
 	echo "{\"namespace\":\"$mod\",\"name\":\"$mod\",\"synchronyVersion\":\"1.0\"}" >"$goodRepo/Mods/$mod/mod.json"
 done
-touch "$goodRepo/Mods/TestFramework/api.lua"
+touch "$goodRepo/Mods/TestFramework/api.lua" "$goodRepo/Mods/TestFramework/TestFramework.lua"
 export ITJ_MODS_ROOT="$goodRepo/Mods"
+calls="$scratch/calls"
+mkdir "$calls"
 # live-game-run counts a stall in whole seconds, so S can fire after S - 1 s;
 # a fake pass takes about 1.2 s.
 export ITJ_GAME_STALL_SECONDS=3
-startFakeGame "$modsDir/DevBundle" "$COTN_LOG" "$scratch/frozen"
+startFakeGame "$modsDir/DevBundle" "$COTN_LOG" "$scratch/frozen" "$calls"
+
+# replyRun FAILURES: has the fake channel answer the pending `run` call, or the
+# next one, with that many failures.
+replyRun() {
+	echo "{\"failures\":$1,\"ticks\":10}" >"$calls/reply"
+}
+
+# lastRun: the JSON of the latest `run` call.
+lastRun() {
+	cat "$calls/run-$(find "$calls" -name 'run-*.json' | wc -l).json"
+}
 
 # Help prints the usage text and exits 0 without installing anything.
 for helpArg in --help -h; do
@@ -124,7 +139,7 @@ fi
 	done
 	echo '[TestFramework] PASS fakeTest' >>"$COTN_LOG"
 	echo '[TestFramework] XFAIL fakeKnownBug' >>"$COTN_LOG"
-	echo '[TestFramework] Test suite completed: 0 failure(s)' >>"$COTN_LOG"
+	replyRun 0
 ) &
 growerPid=$!
 status=0
@@ -143,14 +158,13 @@ if [ "$(tail -n 1 <<<"$stdout")" != "itj-impure-tests: all tests pass: 1 PASS, 1
 	exit 1
 fi
 
-# A test reported twice fails the run, even with different verdicts: a suite
-# started twice by one reload can fail a test, then pass it and complete with
-# 0 failures.
+# A test reported twice fails the run, even with different verdicts: a test
+# can fail, then pass, in a suite that completes with 0 failures.
 (
 	sleep 1
 	echo '[TestFramework] FAIL fakeTest' >>"$COTN_LOG"
 	echo '[TestFramework] PASS fakeTest' >>"$COTN_LOG"
-	echo '[TestFramework] Test suite completed: 0 failure(s)' >>"$COTN_LOG"
+	replyRun 0
 ) &
 growerPid=$!
 status=0
@@ -167,7 +181,7 @@ fi
 # rather than exiting silently.
 (
 	sleep 1
-	echo '[TestFramework] Test suite completed: 0 failure(s)' >>"$COTN_LOG"
+	replyRun 0
 ) &
 growerPid=$!
 status=0
@@ -200,7 +214,7 @@ touch "$goodRepo/Mods/ClaimTests/weapons.lua"
 (
 	sleep 1
 	echo '[TestFramework] PASS fakeClaimTest' >>"$COTN_LOG"
-	echo '[TestFramework] Test suite completed: 0 failure(s)' >>"$COTN_LOG"
+	replyRun 0
 ) &
 growerPid=$!
 status=0
@@ -213,51 +227,50 @@ if ((status != 0)) || [ ! -d "$modsDir/DevBundle/ClaimTests" ] || [ -e "$modsDir
 	exit 1
 fi
 
-if ! grep -qxF "file: weapons.lua" "$modsDir/DevBundle/TestFramework/selected-test.txt"; then
-	echo "FAIL: the claim pass did not select the claim test file" >&2
+if [[ $(lastRun) != *'"params":{"select":["weapons.lua"],"expect":["weapons.lua"],"smallSamplesExcept":null}'* ]]; then
+	echo "FAIL: the claim pass did not select the claim test file:" "$(lastRun)" >&2
 	exit 1
 fi
 
-# loadedCount: how many installs the fake game has loaded so far.
-loadedCount() {
-	grep -c "\[install-mods\] loaded" "$COTN_LOG"
+# runCount: how many `run` calls the fake channel has had so far.
+runCount() {
+	find "$calls" -name 'run-*.json' | wc -l
 }
 
-# fakePasses LOADS VERDICT...: completes one pass per VERDICT, each once the
-# game has loaded that pass's install, with one result line of that verdict,
-# and saves the selection pass I installed as $scratch/pass-I-selection.txt.
-# LOADS is loadedCount before the run. Take it in the foreground: an
-# argument's $(loadedCount) would run in the background job, where the run's
-# first install could land before it is counted.
+# fakePasses RUNS VERDICT...: completes one pass per VERDICT, each once its
+# `run` call came, with one result line of that verdict, and saves the call of
+# pass I as $scratch/pass-I-call.json. RUNS is runCount before the run. Take
+# it in the foreground: an argument's $(runCount) would run in the background
+# job, where the run's first call could land before it is counted.
 fakePasses() {
-	local verdict loads=$1 pass=0
+	local verdict runs=$1 pass=0
 	shift
 	for verdict in "$@"; do
-		loads=$((loads + 1))
+		runs=$((runs + 1))
 		pass=$((pass + 1))
 		for _ in $(seq 100); do
-			if (($(loadedCount) >= loads)); then
+			if (($(runCount) >= runs)); then
 				break
 			fi
 			sleep 0.1
 		done
-		cp "$modsDir/DevBundle/TestFramework/selected-test.txt" "$scratch/pass-$pass-selection.txt"
+		cp "$calls/run-$runs.json" "$scratch/pass-$pass-call.json"
 		# The next install must land in a later second: rsync's quick check
 		# compares size and whole-second mtime, and the reload file of the
 		# next pass has the same size.
 		sleep 1.1
 		echo "[TestFramework] $verdict fakePass${pass}Test" >>"$COTN_LOG"
 		if [ "$verdict" = FAIL ]; then
-			echo '[TestFramework] Test suite completed: 1 failure(s)' >>"$COTN_LOG"
+			replyRun 1
 		else
-			echo '[TestFramework] Test suite completed: 0 failure(s)' >>"$COTN_LOG"
+			replyRun 0
 		fi
 	done
 }
 
 # --repeat runs the selection in that many rounds and totals every round.
-loads=$(loadedCount)
-fakePasses "$loads" PASS PASS &
+runs=$(runCount)
+fakePasses "$runs" PASS PASS &
 growerPid=$!
 status=0
 stdout=$(itj-impure-tests --repeat 2 --files weapons.lua 2>&1) || status=$?
@@ -269,8 +282,8 @@ if ((status != 0)) || [ "$(tail -n 1 <<<"$stdout")" != "itj-impure-tests: all te
 fi
 
 # A failing round ends the repeats, so the round after it never installs.
-loads=$(loadedCount)
-fakePasses "$loads" FAIL &
+runs=$(runCount)
+fakePasses "$runs" FAIL &
 growerPid=$!
 status=0
 stdout=$(itj-impure-tests --repeat 3 --files weapons.lua 2>&1) || status=$?
@@ -281,6 +294,52 @@ if ((status != 1)) || [ "$(tail -n 1 <<<"$stdout")" != "itj-impure-tests: run fa
 	exit 1
 fi
 
+# waitForCalls KIND COUNT: waits up to 10 s until the fake channel has had
+# COUNT calls of KIND (run or stop); returns non-zero if it has not.
+waitForCalls() {
+	local tries
+	for tries in $(seq 100); do
+		if (($(find "$calls" -name "$1-*.json" | wc -l) >= $2)); then
+			return 0
+		fi
+		sleep 0.1
+	done
+	((tries < 100))
+}
+
+# A SIGTERM or SIGKILL to the run stops the suite in the game:
+# `test-harness` calls `stop`, and waits for its answer, before it exits,
+# though the run that read its output has died.
+for signal in TERM KILL; do
+	runs=$(runCount)
+	stops=$(find "$calls" -name 'stop-*.json' | wc -l)
+	itj-impure-tests --files weapons.lua >/dev/null 2>"$scratch/signal-stderr" &
+	runPid=$!
+	waitForCalls run $((runs + 1)) || {
+		echo "FAIL: the run for SIG$signal never called run" >&2
+		exit 1
+	}
+	kill "-$signal" "$runPid"
+	if ! waitForCalls stop $((stops + 1)); then
+		echo "FAIL: SIG$signal to itj-impure-tests did not stop the suite" >&2
+		exit 1
+	fi
+	wait "$runPid" 2>/dev/null
+	for tries in $(seq 100); do
+		if grep -q 'test-harness: stopped the suite' "$scratch/signal-stderr"; then
+			break
+		fi
+		sleep 0.1
+	done
+	if ! grep -q 'test-harness: stopped the suite' "$scratch/signal-stderr" || grep -q Traceback "$scratch/signal-stderr"; then
+		echo "FAIL: after SIG$signal, test-harness did not see the suite stop; its stderr:" >&2
+		cat "$scratch/signal-stderr" >&2
+		exit 1
+	fi
+	# The next install must land in a later second, as in fakePasses.
+	sleep 1.1
+done
+
 # A code test file runs in a pass that installs every mod with code tests, and
 # not ClaimTests.
 mkdir -p "$goodRepo/Mods/OtherMod"
@@ -289,7 +348,7 @@ touch "$goodRepo/Mods/HelloWorld/tests.lua" "$goodRepo/Mods/OtherMod/other-tests
 (
 	sleep 1
 	echo '[TestFramework] PASS fakeCodeTest' >>"$COTN_LOG"
-	echo '[TestFramework] Test suite completed: 0 failure(s)' >>"$COTN_LOG"
+	replyRun 0
 ) &
 growerPid=$!
 status=0
@@ -302,15 +361,15 @@ if ((status != 0)) || [ ! -d "$modsDir/DevBundle/OtherMod" ] || [ ! -d "$modsDir
 	exit 1
 fi
 
-if ! grep -qxF "expect: tests.lua other-tests.lua" "$modsDir/DevBundle/TestFramework/selected-test.txt"; then
-	echo "FAIL: the code pass did not expect every code test file" >&2
+if [[ $(lastRun) != *'"select":["other-tests.lua"],"expect":["tests.lua","other-tests.lua"]'* ]]; then
+	echo "FAIL: the code pass did not expect every code test file:" "$(lastRun)" >&2
 	exit 1
 fi
 
 # A small-sample run runs both passes, each told which files keep their full
 # sample.
-loads=$(loadedCount)
-fakePasses "$loads" PASS PASS &
+runs=$(runCount)
+fakePasses "$runs" PASS PASS &
 growerPid=$!
 status=0
 stdout=$(itj-impure-tests --small-samples weapons.lua 2>&1) || status=$?
@@ -323,14 +382,35 @@ if ((status != 0)) || ! grep -qF "all tests pass: 2 PASS" <<<"$stdout"; then
 fi
 
 for pass in 1 2; do
-	if ! grep -qxF "small-samples-except: weapons.lua" "$scratch/pass-$pass-selection.txt"; then
+	if ! grep -qF '"smallSamplesExcept":["weapons.lua"]' "$scratch/pass-$pass-call.json"; then
 		echo "FAIL: pass $pass was not told which files keep their full sample:" >&2
-		cat "$scratch/pass-$pass-selection.txt" >&2
+		cat "$scratch/pass-$pass-call.json" >&2
 		exit 1
 	fi
 done
-if grep -q "^file:" "$scratch/pass-1-selection.txt" || ! grep -qxF "file: weapons.lua" "$scratch/pass-2-selection.txt"; then
+if ! grep -qF '"select":[]' "$scratch/pass-1-call.json" || ! grep -qF '"select":["weapons.lua"]' "$scratch/pass-2-call.json"; then
 	echo "FAIL: a small-sample run did not select every test of each pass" >&2
+	cat "$scratch/pass-1-call.json" "$scratch/pass-2-call.json" >&2
+	exit 1
+fi
+
+# A reload that restarts the suite reports its tests again; only the
+# results after the restart count.
+(
+	sleep 1
+	echo '[TestFramework] FAIL fakeClaimTest' >>"$COTN_LOG"
+	sleep 0.5
+	echo "[Debug] [info] \"[Ipc] test-harness $(sed -n '1s/ .*//p' "$modsDir/DevBundle/TestFramework/ipc-test-harness-in.txt" | tail -n 1) $(printf '%s' '{"call":1,"event":"restart"}' | base64 -w 0)\"" >>"$COTN_LOG"
+	echo '[TestFramework] PASS fakeClaimTest' >>"$COTN_LOG"
+	replyRun 0
+) &
+growerPid=$!
+status=0
+stdout=$(itj-impure-tests --files weapons.lua 2>&1) || status=$?
+wait "$growerPid"
+if ((status != 0)) || [ "$(tail -n 1 <<<"$stdout")" != "itj-impure-tests: all tests pass: 1 PASS, 0 XFAIL, 0 FAIL, 0 XPASS" ]; then
+	echo "FAIL: a restarted suite did not count only its last start (status $status); output was:" >&2
+	echo "$stdout" >&2
 	exit 1
 fi
 
@@ -373,7 +453,7 @@ runClaimPass() {
 	(
 		sleep 1
 		echo '[TestFramework] PASS fakeClaimTest' >>"$COTN_LOG"
-		echo '[TestFramework] Test suite completed: 0 failure(s)' >>"$COTN_LOG"
+		replyRun 0
 	) &
 	growerPid=$!
 	status=0

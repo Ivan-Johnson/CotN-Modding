@@ -1,0 +1,12 @@
+{
+	"namespace": "IpcFramework",
+	"displayName": "Ipc Framework",
+	"version": "0.1.0",
+	"synchronyVersion": "4.2.1",
+	"description": "Channels between a mod and a program on the host: the program writes files in the mod's directory, and the mod answers in the game log. Not intended for players.",
+	"author": "error 255",
+	"dependencies": {},
+	"api": {"scriptPath":""},
+	"tags": [],
+	"name": "IpcFramework"
+}

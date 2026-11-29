@@ -6,7 +6,7 @@ For maintainers of `Mods/LiveGame/`. What makes the game stop reloading
 ## Symptom
 
 `live-game-run` fails with "the game did not load the installed mods within
-30s: TestFramework/api.lua never printed its reload token". The game still
+30s: TestFramework/TestFramework.lua never printed its reload token". The game still
 runs and logs, but ignores new installs. Turning `DevBundle` off and on in the
 game's mods menu recovers it; only the user can do that.
 
@@ -21,10 +21,11 @@ The game notices changes to the bundle by watching its directory. Bundle
 files written close together can kill that watch: the game loads the files
 changed so far, then ignores every later change, in-place edits included,
 until a remount. Writing files in place reproduces it, so rsync, renames and
-new directories are not needed. `install-mods` writes each install in one
-rsync, so every large install is such a burst. `ITJ_BUNDLE_STAMP_ALL` makes
-installs larger by changing every file, but stalls predate it, and switching
-to a different set of mods is a large burst without it.
+new directories are not needed. So `install-mods` writes and deletes one
+file at a time, 50 ms apart, which makes an install of 60 files take about 3 s
+longer. `ITJ_BUNDLE_STAMP_ALL` makes installs larger by changing every file,
+but stalls predate it, and switching to a different set of mods changes many
+files without it.
 
 The watch dies at a varying point in a burst rather than at a fixed count:
 the same 55-file burst died after 41, 42 and 5 files on three tries. Writes
@@ -54,8 +55,7 @@ Each stall costs a toggle by the user, so ask before running this.
    `$COTN_LOG` has a `Test suite completed` line after it.
 2. Read the 52 installed `ClaimTests` Lua files, then write each back in
    place with `print("[install-mods] loaded <token> <path>"); ` prefixed to
-   line 1, all within about 100 ms. Changing no `TestFramework` file keeps
-   the suite from starting.
+   line 1, all within about 100 ms.
 3. Wait 20 s, then count the files that printed `<token>`.
 4. Prefix the installed `TestFramework/api.lua` the same way with a fresh
    token. The watcher is dead if that token does not print within 20 s.
@@ -112,7 +112,8 @@ row below, before the user toggles if it can:
 | 2026-11-28 22:28:42 (a toggle by the user), for a stall at 22:18 | `itj-impure-tests -- observesFixedSeed` from worktree `ipc-harness-poc`, uncommitted: a new `IpcFramework` mod, and a `TestFramework` that starts no suite on load, only when `test-harness run` asks. Its install (`TestFramework`, `IpcFramework` and `ClaimTests`, token `…-17764`, 57 Lua files) printed the token from all 57 files, once each, at 22:18:16, and its suite completed with 0 failures at 22:18:16. The next install, `itj-impure-tests -- --files bats.lua` from the same worktree at about 22:18:27, with the game idle, never loaded | no: `itj-impure-tests -- observesFixedSeed` at 22:19, from the same worktree, never loaded within 30s | A stall with no half-loaded install before it, on an install made while no suite ran. The last toggle was at 19:51:21; the session's own installs of an uncommitted `GlobalProbe` mod ran from 21:55:48 to 21:55:57. |
 | 2026-11-28 22:39:08 (a toggle by the user), for a stall at 22:30 | After the 22:28:42 toggle, `itj-impure-tests -- observesFixedSeed` from worktree `ipc-harness-poc`, uncommitted as at 22:18, the first install since the remount (token `…-21471`, 57 Lua files), printed the token from all 57 files, once each, at 22:30:16, and its suite completed with 0 failures at 22:30:17. The next install, `itj-impure-tests -- --files bats.lua` from the same worktree at about 22:30:21, with the game idle, never loaded | no: the same run at 22:31, never loaded within 30s | The same sequence as the 22:18 stall: a full install loaded, a one-test `test-harness` session ran, and the next full install, a few seconds later, did not. |
 | 2026-11-28 22:50:09 (a toggle by the user), for a stall at 22:43 | After the 22:39:08 toggle, `itj-impure-tests -- --files bats.lua` from worktree `ipc-harness-poc`, uncommitted as at 22:18, the first install since the remount (token `…-25223`, 57 Lua files), printed the token from all 57 files and ran its suite until a SIGTERM stopped it at 22:40:42. The next install, the same run at about 22:43:00, never loaded; the game logged nothing after 22:40:42 | no: `itj-impure-tests -- observesFixedSeed` at 22:44, from the same worktree, never loaded within 30s | The third stall in a row (22:18, 22:30, 22:43) on the next install after a `test-harness` session; the 22:51 stall rules the session out. |
-| not yet toggled, for a stall at 22:51 | After the 22:50:09 toggle, from worktree `ipc-harness-poc` with no `test-harness` session: 15 s of `IpcFramework` heartbeats into the installed `TestFramework`, then an in-place edit of its `TestFramework.lua`, which loaded; then deleting its two channel files, as an install does, and another such edit, which loaded. Then `live-game-run --until` with `TestFramework`, `IpcFramework` and `ClaimTests` (token `…-29266`, 57 Lua files) printed the token from all 57 files at 22:51:07. The next, identical install 1.2 s later never loaded | no: a third, identical install at 22:51:41 never loaded | A stall with no half-loaded install before it, on the second full install after a toggle, with no suite or session between. |
+| 2026-11-28 23:17:37 (a toggle by the user), for a stall at 22:51 | After the 22:50:09 toggle, from worktree `ipc-harness-poc` with no `test-harness` session: 15 s of `IpcFramework` heartbeats into the installed `TestFramework`, then an in-place edit of its `TestFramework.lua`, which loaded; then deleting its two channel files, as an install does, and another such edit, which loaded. Then `live-game-run --until` with `TestFramework`, `IpcFramework` and `ClaimTests` (token `…-29266`, 57 Lua files) printed the token from all 57 files at 22:51:07. The next, identical install 1.2 s later never loaded | no: a third, identical install at 22:51:41 never loaded | A stall with no half-loaded install before it, on the second full install after a toggle, with no suite or session between. |
+| not yet toggled, for a stall at 00:26 | Another session's `itj-impure-tests` (token `…-7701`, 58 Lua files, written in one burst by `mainline`'s `install-mods`) loaded every file at 00:19:45, after a toggle at 00:19:01, and its suite completed at 00:26:13. The next install, the code pass of the `commit-msg` hook from worktree `ipc-harness-poc`, with `install-mods` writing one file at a time 50 ms apart, about 00:26:15, never loaded | no: the hook's claim pass at 00:26:48 never loaded either | A stall with no half-loaded install before it; the first stall seen with spaced writes, though the burst before it was not spaced. The game had restarted at about 23:57. |
 
 Each half-loaded install above loaded part of its install and nothing after
 it, as the cause predicts. The analysis these rows had before the cause was

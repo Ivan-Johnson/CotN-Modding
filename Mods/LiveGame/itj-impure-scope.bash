@@ -27,6 +27,7 @@ root=${1:-$(git rev-parse --show-toplevel)}
 # tests, and the flake that builds them. These win over the lists below.
 harnessPrefixes=(
 	"Mods/TestFramework/"
+	"Mods/IpcFramework/"
 	"Mods/LiveGame/install-mods.bash"
 	"Mods/LiveGame/live-game-run.bash"
 	"Mods/LiveGame/itj-impure-tests.bash"

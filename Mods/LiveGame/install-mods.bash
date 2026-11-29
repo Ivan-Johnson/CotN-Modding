@@ -34,10 +34,9 @@
 #                               Every file then changes on each install, so
 #                               the game reloads all of them each time.
 #                               The dev shell sets it.
-#   ITJ_BUNDLE_EXTRA_FILE       optional "<mod>/<file>" in the bundle to create
-#                               holding ITJ_BUNDLE_EXTRA_CONTENT, so the mod
-#                               sees it from its first load; a reinstall
-#                               without it removes the file
+#
+# A mod's HostOnly/ directory, the programs that run outside the game, is not
+# installed (Docs/Adr/0011-host-only-files-live-in-a-mods-host-only-directory.md).
 set -euo pipefail
 
 modsRoot="${ITJ_MODS_ROOT:-$(git rev-parse --show-toplevel)/Mods}"
@@ -68,7 +67,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
 for mod in "${mods[@]}"; do
-	rsync -rlt "$modsRoot/$mod/" "$stage/$mod/"
+	rsync -rlt --exclude=/HostOnly/ "$modsRoot/$mod/" "$stage/$mod/"
 done
 
 jq -n \
@@ -95,10 +94,6 @@ if [[ -n ${ITJ_BUNDLE_RELOAD_TRIGGER:-} ]]; then
 		echo "install-mods: the reload trigger $ITJ_BUNDLE_RELOAD_TRIGGER is not a file of the installed mods" >&2
 		exit 1
 	fi
-	if [[ $ITJ_BUNDLE_RELOAD_TRIGGER != *.lua ]]; then
-		echo "install-mods: the reload trigger $ITJ_BUNDLE_RELOAD_TRIGGER is not a Lua file, so it cannot print the reload token" >&2
-		exit 1
-	fi
 fi
 
 # stamp FILE TEXT: prefixes line 1 of FILE with a print of
@@ -121,9 +116,100 @@ elif [[ -n ${ITJ_BUNDLE_RELOAD_TRIGGER:-} ]]; then
 	stamp "$stage/$ITJ_BUNDLE_RELOAD_TRIGGER" "$token"
 fi
 
-if [[ -n ${ITJ_BUNDLE_EXTRA_FILE:-} ]]; then
-	echo "${ITJ_BUNDLE_EXTRA_CONTENT:-}" >"$stage/$ITJ_BUNDLE_EXTRA_FILE"
+# The game's watch on the bundle can die when its files change close together
+# (Docs/reload-stalls.md, "Cause"), and writes 50 ms or more apart kept it
+# alive. So a dry run lists what differs, and the install writes or deletes
+# one file at a time, that far apart.
+#
+# The game runs a Lua file as soon as it changes, so the order shows: files
+# other than Lua go first, so a script that reads one sees this install's
+# copy, and the reload trigger goes last, so its token means the rest is in.
+# A new directory arrives whole, in one rename, before the other writes: the
+# game indexes a directory when it first sees it, so a script fails to
+# require a module that reached a new directory after that, or that has not
+# reached the bundle yet.
+bundleDir="$COTN_LOCAL_MODS_DIR/$bundleName"
+writeGapSeconds=0.05
+mkdir -p "$bundleDir"
+trigger=${ITJ_BUNDLE_RELOAD_TRIGGER:-}
+droppedMods=()
+newDirs=()
+deletes=()
+dataWrites=()
+luaWrites=()
+triggerWrites=()
+# insideNewDir PATH: whether PATH lies in a directory already in newDirs.
+insideNewDir() {
+	local dir
+	for dir in "${newDirs[@]}"; do
+		if [[ $1 == "$dir"/* ]]; then
+			return 0
+		fi
+	done
+	return 1
+}
+mapfile -t changes < <(rsync -rlt --delete --dry-run --out-format='%i %n' "$stage/" "$bundleDir/")
+for change in "${changes[@]}"; do
+	# %i is 11 characters wide, then a space and the path.
+	item=${change:0:11}
+	path=${change:12}
+	case $item in
+	cd*)
+		if ! insideNewDir "$path"; then
+			newDirs+=("${path%/}")
+		fi
+		;;
+	'>f'* | cL*)
+		if insideNewDir "$path"; then
+			continue
+		elif [[ $path == "$trigger" ]]; then
+			triggerWrites+=("$path")
+		elif [[ $path == *.lua ]]; then
+			luaWrites+=("$path")
+		else
+			dataWrites+=("$path")
+		fi
+		;;
+	'*deleting'*)
+		# A mod the install drops leaves in one move: deleted file by file,
+		# each deletion reloads the mod's remaining scripts, which then fail
+		# to require the files already gone. Inside a kept mod, files go one
+		# at a time, and the final pass removes emptied directories.
+		if [[ $path =~ ^[^/]+/$ ]]; then
+			droppedMods+=("${path%/}")
+		elif [[ $path != */ ]]; then
+			deletes+=("$path")
+		fi
+		;;
+	esac
+done
+if ((${#droppedMods[@]} + ${#newDirs[@]} > 0)); then
+	# Beside the bundle, so moves in and out stay on its filesystem.
+	moves="$(mktemp -d "$COTN_LOCAL_MODS_DIR/.install-mods-moves.XXXXXX")"
+	trap 'rm -rf "$stage" "$moves"' EXIT
 fi
-
-rsync -rlt --delete --delay-updates "$stage/" "$COTN_LOCAL_MODS_DIR/$bundleName/"
+for mod in "${droppedMods[@]}"; do
+	mv "$bundleDir/$mod" "$moves/"
+	sleep "$writeGapSeconds"
+done
+for path in "${deletes[@]}"; do
+	rm -f "$bundleDir/$path"
+	sleep "$writeGapSeconds"
+done
+for dir in "${newDirs[@]}"; do
+	mkdir -p "$moves/new/$dir"
+	rsync -rlt "$stage/$dir/" "$moves/new/$dir/"
+	mv "$moves/new/$dir" "$bundleDir/$dir"
+	sleep "$writeGapSeconds"
+done
+for path in "${dataWrites[@]}" "${luaWrites[@]}"; do
+	rsync -lt "$stage/$path" "$bundleDir/$path"
+	sleep "$writeGapSeconds"
+done
+for path in "${triggerWrites[@]}"; do
+	rsync -lt "$stage/$path" "$bundleDir/$path"
+done
+# Removes the emptied directories and sets directory times; every file is
+# already in place.
+rsync -rlt --delete "$stage/" "$bundleDir/"
 echo "install-mods: installed ${mods[*]:-nothing} into $bundleName"

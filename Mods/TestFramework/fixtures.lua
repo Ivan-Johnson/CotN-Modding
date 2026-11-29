@@ -434,10 +434,12 @@ it, not with this file.
 ]]
 local function scene(spec)
 	local checks = spec.checks or {}
-	local file = testsApi.callerFile()
+	local file, mod, source = testsApi.callerFile()
 	testsApi.registerTest({
 		name = spec.name,
 		file = file,
+		mod = mod,
+		source = source,
 		character = spec.character,
 		noBeat = true,
 		async = true,

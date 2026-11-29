@@ -22,6 +22,11 @@ question:
    from the same fixed seed as in the full suite. It takes one name;
    `-- --help` lists the other forms. To run every test registered by some
    files instead: `nix run .#itj-impure-tests -- --files weapons.lua,bombs.lua`.
+   Installing a mod starts no test: each run installs, then asks the
+   framework to run the selection with `test-harness run`. To rerun what is
+   installed, without an install, run `test-harness run <selector>` in the
+   dev shell; `test-harness run --help` lists the selectors. Ctrl-C or
+   SIGTERM stops the suite in the game at once.
 4. Read the `OBSERVED <test> <key>=<value>` lines and the `PASS`/`FAIL` line
    in what it prints; the last line totals the results. A Lua error in
    `onLoad` shows as `FAIL` with the message.
@@ -164,8 +169,9 @@ effect; back it with a test that runs both modes. The tests in
   the test files it expects, and the suite starts only once each has
   registered a test, or fails naming the ones that never did.
 * A mod's first-ever install beside `TestFramework` can fail its `require`
-  of `TestFramework.api` if the framework has not loaded yet; the forced
-  reload of `nix run .#itj-impure-tests` heals it.
+  of `TestFramework.api` if the framework has not loaded yet; the next
+  install heals it, as the dev shell's `ITJ_BUNDLE_STAMP_ALL` reloads every
+  file each time.
 * Never delete a mod's installed directory while the game runs: the game's
   live-reload stopped noticing changes after that. Replace the contents
   instead (`rsync --delete`, as `install-mods` does), or restart the game.

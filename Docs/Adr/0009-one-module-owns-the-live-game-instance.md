@@ -44,5 +44,9 @@ of failing while that pass is still healthy.
 * The flake exposes `live-game-run`, not `install-mods`, as its app and
   dev-shell command, and `liveGame` exports only `live-game-run` to GameData.
 * Another caller may use the game between two passes of a test run.
-* A caller passes extra bundle files and the reload trigger as options;
-  the environment variables `install-mods` reads are internal.
+* The environment variables `install-mods` reads are internal to
+  `live-game-run`.
+* A caller that talks to the installed mods, such as `test-harness run`
+  (ADR 0010), runs as `live-game-run`'s COMMAND, inside the same lock, so
+  no other caller's install lands between its install and its run. Run on
+  its own, it takes the lock itself.
