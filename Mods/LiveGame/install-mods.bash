@@ -34,6 +34,9 @@
 #                               Every file then changes on each install, so
 #                               the game reloads all of them each time.
 #                               The dev shell sets it.
+#   ITJ_BUNDLE_CHANGES_FILE     optional file to write the install's changes
+#                               to the bundle into, one rsync itemized line
+#                               (`%i %n`) per added, changed or deleted path
 #
 # A mod's HostOnly/ directory, the programs that run outside the game, is not
 # installed (Docs/Adr/0011-host-only-files-live-in-a-mods-host-only-directory.md).
@@ -149,6 +152,9 @@ insideNewDir() {
 	return 1
 }
 mapfile -t changes < <(rsync -rlt --delete --dry-run --out-format='%i %n' "$stage/" "$bundleDir/")
+if [[ -n ${ITJ_BUNDLE_CHANGES_FILE:-} ]]; then
+	printf '%s\n' "${changes[@]}" >"$ITJ_BUNDLE_CHANGES_FILE"
+fi
 for change in "${changes[@]}"; do
 	# %i is 11 characters wide, then a space and the path.
 	item=${change:0:11}

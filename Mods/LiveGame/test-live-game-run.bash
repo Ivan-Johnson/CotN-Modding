@@ -1,9 +1,9 @@
 # Behavior test for live-game-run: its game-instance lock, its check that the
 # game loaded the install, its wait for a log line (timeout, stall, and the
-# slice of new lines it prints) and the COMMAND it runs under the lock. Needs no live game:
-# it fakes the game, the log and the mods directory, and holds the lock from
-# outside. Expects `live-game-run` on PATH and FAKE_GAME naming
-# test-fake-game.bash.
+# slice of new lines it prints), the COMMAND it runs under the lock and its
+# history. Needs no live game: it fakes the game, the log and the mods
+# directory, and holds the lock from outside. Expects `live-game-run` on PATH
+# and FAKE_GAME naming test-fake-game.bash.
 set -u
 # shellcheck source=test-fake-game.bash
 source "$FAKE_GAME"
@@ -40,6 +40,19 @@ fail() {
 		echo "$2" >&2
 	fi
 	exit 1
+}
+
+# The history lands beside the lock by default.
+history="$scratch/itj-game-history.jsonl"
+
+# expectLastEnd WHAT FILTER: fails unless the history's last end line passes
+# the jq FILTER.
+expectLastEnd() {
+	local end
+	end=$(jq -c 'select(.event == "end")' "$history" | tail -n 1)
+	if ! jq -e "$2" <<<"$end" >/dev/null; then
+		fail "$1; the last end line was:" "$end"
+	fi
 }
 
 # Takes the lock in the background, then holds it for $1 seconds. Returns once
@@ -117,6 +130,9 @@ chmod 644 "$COTN_LOG"
 	export ITJ_GAME_LOCK_FILE="$scratch/no-such-dir/game.lock"
 	expectSetupFailure "$ITJ_GAME_LOCK_FILE"
 ) || exit 1
+if [ -e "$history" ]; then
+	fail "a call that failed before the lock wrote history:" "$(cat "$history")"
+fi
 
 # A caller that outwaits its lock timeout fails, names the holder, and installs
 # nothing.
@@ -131,6 +147,9 @@ if ! grep -qF "fake-holder" <<<"$stderr"; then
 fi
 if [ -n "$(ls -A "$modsDir")" ]; then
 	fail "something was installed before the lock was taken"
+fi
+if ! jq -se 'length == 1 and .[0].event == "busy" and (.[0].holder | contains("fake-holder"))' "$history" >/dev/null; then
+	fail "a busy lock did not write one busy line naming the holder:" "$(cat "$history")"
 fi
 kill "$holderPid"
 wait "$holderPid" 2>/dev/null
@@ -156,6 +175,11 @@ if [ -n "$stdout" ]; then
 fi
 if [ ! -d "$bundle/Alpha" ] || [ ! -d "$bundle/Beta" ]; then
 	fail "the mods were not installed: $(ls "$bundle")"
+fi
+expectLastEnd "the first install's end line was wrong" \
+	'.status == 0 and .installed_at != "" and (.bundle.added_paths | sort) == ["Alpha/", "Beta/", "mod.json"] and .bundle.added == 5 and .bundle.removed == 0'
+if ! jq -se '[.[] | select(.event == "start")] | last | .mods == ["Alpha", "Beta"] and .command == [] and .lock_waited >= 1 and .log_lines == 0' "$history" >/dev/null; then
+	fail "the start line did not record the mods and the lock wait:" "$(cat "$history")"
 fi
 
 # The reload goes through the first mod's entry script. Each call prefixes
@@ -191,6 +215,8 @@ rm -r "$ITJ_MODS_ROOT/Alpha/HostOnly"
 if [ -e "$bundle/Alpha/HostOnly" ]; then
 	fail "HostOnly/ was installed"
 fi
+expectLastEnd "the install that dropped Beta did not record its removal" \
+	'.bundle.removed == 2 and .bundle.removed_paths == ["Beta/"]'
 
 # COMMAND runs once the game loaded the install, holding the lock through
 # ITJ_GAME_LOCK_FD, with the log's size before the install in
@@ -210,6 +236,10 @@ stdout=$(live-game-run Alpha -- bash -c '
 	exit 7' 2>/dev/null) || status=$?
 if ((status != 7)) || [ "$stdout" != "offset=$size" ]; then
 	fail "COMMAND did not run with the lock and the log offset (status $status); stdout was:" "$stdout"
+fi
+expectLastEnd "COMMAND's status was not recorded" '.status == 7'
+if ! jq -se '[.[] | select(.event == "start")] | last | .command[0:2] == ["bash", "-c"]' "$history" >/dev/null; then
+	fail "the start line did not record COMMAND:" "$(tail -n 2 "$history")"
 fi
 
 # --until and COMMAND do not go together, and -- needs a COMMAND.
@@ -272,6 +302,8 @@ rm "$frozen"
 if ((status != 4)); then
 	fail "a game that did not load the install did not exit 4 (status $status); stderr was:" "$stderr"
 fi
+expectLastEnd "a game that did not load the install was not recorded as such" \
+	'.status == 4 and .installed_at != "" and .token_logged == "" and .token_lines == 0 and .until_logged == ""'
 if ! grep -qF "did not load the installed mods" <<<"$stderr" || ! grep -qF "off and on in the game's mods menu" <<<"$stderr"; then
 	fail "a game that did not load the install did not say so; stderr was:" "$stderr"
 fi
@@ -294,6 +326,7 @@ fi
 if ! flock --nonblock "$lockFile" true; then
 	fail "the lock was still held after the stall"
 fi
+expectLastEnd "a silent log was not recorded" '.status == 2'
 
 # A log that keeps growing is no stall, but outlasting --timeout exits 1.
 grow 0 a b c d e f
@@ -320,6 +353,8 @@ fi
 if [ "$(grep -vF "[install-mods] loaded" <<<"$stdout")" != "$(printf 'one\ntwo\nthree\nthe end line')" ]; then
 	fail "stdout was not exactly the new lines:" "$stdout"
 fi
+expectLastEnd "a run to the line did not record what the game logged" \
+	'.status == 0 and .token_logged != "" and .token_lines == 1 and .log_lines_added >= 5'
 
 # A line followed by far more log than a pipe holds (64 KB) is still found: a
 # reader that quits at the first match would kill the writer with SIGPIPE,
@@ -465,6 +500,58 @@ stderr=$(live-game-run --until "end line" --stall 30 Alpha 2>&1 >/dev/null) || s
 wait "$growerPid"
 if ((status != 0)); then
 	fail "an unrelated or old error failed the call (status $status); stderr was:" "$stderr"
+fi
+
+# startCall: starts a call that waits forever in the background, and returns
+# once its start line is written; sets callPid.
+startCall() {
+	live-game-run --until "never" --timeout 60 --stall 0 Alpha >/dev/null 2>&1 &
+	callPid=$!
+	local tries=0
+	while ! jq -se --argjson pid "$callPid" 'any(.event == "start" and .pid == $pid)' "$history" >/dev/null 2>&1; do
+		sleep 0.05
+		tries=$((tries + 1))
+		if ((tries > 200)); then
+			fail "the background call never wrote its start line"
+		fi
+	done
+}
+
+# A terminated call still writes its end line, with the signal's status.
+startCall
+kill -TERM "$callPid"
+wait "$callPid" 2>/dev/null
+expectLastEnd "a terminated call did not record its end" ".pid == $callPid and .status == 143"
+
+# A killed call leaves its start line without an end.
+startCall
+kill -KILL "$callPid"
+wait "$callPid" 2>/dev/null
+if ! jq -se --argjson pid "$callPid" '[.[] | select(.pid == $pid) | .event] == ["start"]' "$history" >/dev/null; then
+	fail "a killed call did not leave a lone start line:" "$(tail -n 3 "$history")"
+fi
+flock --timeout 5 "$lockFile" true || fail "the killed call's lock was never freed"
+
+# Every call that took the lock left one start and one end line, sharing its
+# token, but the two killed ones (this and runCommandUntilKilled KILL), which
+# left a start only; and every line is JSON.
+if ! jq -se '[.[] | select(.event != "busy")] | group_by(.token) | map(map(.event) | sort)
+	| all(. == ["end", "start"] or . == ["start"]) and (map(select(. == ["start"])) | length) == 2' "$history" >/dev/null; then
+	fail "the start and end lines did not pair up:" "$(cat "$history")"
+fi
+
+# A history that cannot be written warns and does not fail the call.
+status=0
+stderr=$(ITJ_GAME_HISTORY_FILE="$scratch/no-such-dir/history.jsonl" live-game-run Alpha 2>&1 >/dev/null) || status=$?
+if ((status != 0)) || ! grep -qF "could not append to the history" <<<"$stderr"; then
+	fail "an unwritable history failed the call or went unmentioned (status $status); stderr was:" "$stderr"
+fi
+
+# A history past 5 MB moves aside and starts afresh.
+truncate -s 5000001 "$history"
+live-game-run Alpha 2>/dev/null || fail "a call with a full history failed"
+if [ "$(stat -c %s "$history.1")" != 5000001 ] || [ "$(wc -l <"$history")" != 2 ]; then
+	fail "the full history was not rotated: $(ls -l "$scratch")"
 fi
 
 echo "live-game-run test passed"

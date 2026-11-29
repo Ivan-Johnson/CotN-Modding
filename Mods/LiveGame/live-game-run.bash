@@ -39,12 +39,24 @@
 # not load the new copy of the reload file in time, and 5 when a bundled
 # script failed to load. Otherwise COMMAND's status. Progress goes to stderr.
 #
+# History: each call that takes the lock appends two JSON lines to the
+# history file, both keyed by the call's reload token: "start" once it holds
+# the lock, and "end" when it exits, so a start with no end is a call that
+# was killed. A call that gives up on a busy lock appends one "busy" line.
+# The fields are named in recordStart and recordEnd. Times are UTC: "at" and
+# "installed_at" from this machine's clock, the fields ending in "_logged"
+# and "log_started" copied from NecroDancer.log's own timestamps. Once the
+# file passes 5 MB it moves to <file>.1, replacing the last one. A failure to
+# write the history warns on stderr and never changes the exit status.
+#
 # Environment:
 #   COTN_LOG                       the game's NecroDancer.log
 #   COTN_LOCAL_MODS_DIR            the game's local mods directory
 #   ITJ_MODS_ROOT                  default <git toplevel>/Mods
 #   ITJ_BUNDLE_NAME                the bundle mod's name (default DevBundle)
 #   ITJ_GAME_LOCK_FILE             default itj-game.lock in the game's mods dir
+#   ITJ_GAME_HISTORY_FILE          default itj-game-history.jsonl beside the
+#                                  lock file
 #   ITJ_GAME_LOCK_TIMEOUT_SECONDS  wait for another caller's lock (default
 #                                  the default --timeout, not this call's, so
 #                                  a caller outwaits one whole pass of another)
@@ -150,29 +162,183 @@ if [[ ! -d $(dirname "$lockFile") ]]; then
 	echo "live-game-run: the lock file's directory does not exist: $lockFile" >&2
 	exit 3
 fi
+historyFile=${ITJ_GAME_HISTORY_FILE:-$(dirname "$lockFile")/itj-game-history.jsonl}
+
+utcNow() {
+	date -u +%Y-%m-%dT%H:%M:%S.%3NZ
+}
+
+# appendHistory: appends stdin, the one JSON line jq built, to the history.
+# Every caller runs `jq ... | appendHistory` in an || list, which turns
+# errexit off inside it, so a failure here (a full disk, a missing
+# directory, a jq error) cannot end the call.
+appendHistory() {
+	cat 2>/dev/null >>"$historyFile"
+}
+
+historyFailed() {
+	echo "live-game-run: could not append to the history $historyFile" >&2
+}
+
+# logStarted: the timestamp on the log's first line. The game rewrites its
+# log when it starts, so it names the game session, and a change during a
+# call means a restart.
+stampPattern='^\[([^]]*)\]'
+logStarted() {
+	local first=""
+	read -r first <"$COTN_LOG" || true
+	if [[ $first =~ $stampPattern ]]; then
+		echo "${BASH_REMATCH[1]}"
+	fi
+}
 
 if ! exec 9>>"$lockFile"; then
 	echo "live-game-run: cannot open the lock file $lockFile" >&2
 	exit 3
 fi
+lockWaitStart=$(date +%s)
 if ! flock --timeout "$lockTimeout" 9; then
 	echo "live-game-run: the game is busy; gave up after ${lockTimeout}s waiting for $lockFile. Holder:" >&2
 	cat "$lockFile" >&2
+	jq -cn --arg at "$(utcNow)" --argjson pid "$$" --arg mods "${mods[*]}" \
+		--arg holder "$(cat "$lockFile")" \
+		'{v: 1, event: "busy", at: $at, pid: $pid, mods: ($mods | split(" ")), holder: $holder}' |
+		appendHistory || historyFailed
 	exit 3
 fi
+callStart=$(date +%s)
+lockWaited=$((callStart - lockWaitStart))
 echo "pid=$$ command=live-game-run mods=${mods[*]} started=$(date -Is)" >"$lockFile"
+
+# Only a lock holder moves the file, so no other call's start or end line
+# lands in the old file mid-call.
+historySize=$(stat -c %s "$historyFile" 2>/dev/null) || historySize=0
+if ((historySize > 5000000)); then
+	mv -f "$historyFile" "$historyFile.1" 2>/dev/null || historyFailed
+fi
 
 baseline=$(wc -l <"$COTN_LOG")
 baselineBytes=$(stat -c %s "$COTN_LOG")
+reloadToken="$(date +%s%N)-$$"
+
+# recordStart: appends the "start" line: who called, with what, and where
+# the game's log stood.
+recordStart() {
+	local modsRoot head parent
+	modsRoot=${ITJ_MODS_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null)/Mods}
+	head=$(git -C "$modsRoot" rev-parse HEAD 2>/dev/null) || head=""
+	parent=$(tr '\0' ' ' <"/proc/$PPID/cmdline" 2>/dev/null) || parent=""
+	jq -cn \
+		--arg token "$reloadToken" --arg at "$(utcNow)" \
+		--argjson pid "$$" --argjson ppid "$PPID" --arg parent "${parent:0:300}" \
+		--arg session "${CLAUDE_CODE_SESSION_ID:-}" \
+		--arg modsRoot "$modsRoot" --arg head "$head" --arg mods "${mods[*]}" \
+		--arg until "$untilLine" --argjson timeout "$timeoutSeconds" \
+		--argjson stall "$stallSeconds" --arg reload "$reload" \
+		--argjson lockWaited "$lockWaited" --arg logStarted "$(logStarted)" \
+		--argjson logLines "$baseline" \
+		'{v: 1, event: "start", token: $token, at: $at, pid: $pid, ppid: $ppid,
+		parent: $parent, session: $session, mods_root: $modsRoot, head: $head,
+		mods: ($mods | split(" ")), command: $ARGS.positional, until: $until,
+		timeout: $timeout, stall: $stall, reload: $reload,
+		lock_waited: $lockWaited, log_started: $logStarted, log_lines: $logLines}' \
+		--args -- "${command[@]}" |
+		appendHistory
+}
+
+# shellcheck disable=SC2329 # onExit runs it.
+# recordEnd STATUS: appends the "end" line: the exit status, what the
+# install changed, and what the game logged during the call, so a stuck
+# install shows as an empty token_logged.
+recordEnd() {
+	local bundle="null" fields=()
+	# Summarises install-mods's itemized changes: counts of the files it
+	# added, removed and rewrote, then the added and removed paths, each
+	# added or removed directory standing for its contents, at most 20 of
+	# each.
+	if [[ -n $installedAt && -n $changesFile ]]; then
+		bundle=$(jq -cRn '[inputs | select(length > 12 and .[12:] != "./") | {code: .[0:11], path: .[12:]}]
+			| map(.kind = (if (.code | startswith("*deleting")) then "removed"
+				elif .code[2:11] == "+++++++++" then "added"
+				elif (.code[1:2] | IN("f", "L")) then "changed"
+				else empty end))
+			| def files: map(select(.path | endswith("/") | not)) | length;
+			def tops: map(.path) as $all
+				| map(.path | select(. as $p | $all
+					| any(. as $d | $d != $p and ($d | endswith("/")) and ($p | startswith($d))) | not))
+				| .[0:20];
+			map(select(.kind == "added")) as $added
+			| map(select(.kind == "removed")) as $removed
+			| {added: ($added | files), removed: ($removed | files),
+				changed: (map(select(.kind == "changed")) | length),
+				added_paths: ($added | tops), removed_paths: ($removed | tops)}' \
+			<"$changesFile" 2>/dev/null) || bundle="null"
+	fi
+	# One pass over the lines this call added: their count, the reload token
+	# lines, the first until line, full mod reloads, and the last line.
+	mapfile -t fields < <(
+		HISTORY_TOKEN="[install-mods] loaded $reloadToken" HISTORY_UNTIL=$untilLine \
+			awk -v from=$((baseline + 1)) '
+			function stamp(line) {
+				return match(line, /^\[[^]]*\]/) ? substr(line, 2, RLENGTH - 2) : ""
+			}
+			NR < from { next }
+			{ added++; last = $0 }
+			index($0, ENVIRON["HISTORY_TOKEN"]) { tokens++; if (tokenAt == "") tokenAt = stamp($0) }
+			ENVIRON["HISTORY_UNTIL"] != "" && untilAt == "" && index($0, ENVIRON["HISTORY_UNTIL"]) { untilAt = stamp($0) }
+			/\[ModLoader\] \[info\] Mounting unpacked mod / { mounts++ }
+			END { print added + 0; print tokens + 0; print mounts + 0; print tokenAt; print untilAt; print stamp(last) }
+		' "$COTN_LOG" 2>/dev/null
+	)
+	jq -cn \
+		--arg token "$reloadToken" --arg at "$(utcNow)" --argjson pid "$$" \
+		--argjson status "$1" --argjson seconds "$(($(date +%s) - callStart))" \
+		--arg installedAt "$installedAt" --argjson bundle "$bundle" \
+		--arg logLinesAdded "${fields[0]:-}" --arg tokenLines "${fields[1]:-}" \
+		--arg mounts "${fields[2]:-}" --arg tokenLogged "${fields[3]:-}" \
+		--arg untilLogged "${fields[4]:-}" --arg logLast "${fields[5]:-}" \
+		--arg logStarted "$(logStarted)" \
+		'{v: 1, event: "end", token: $token, at: $at, pid: $pid, status: $status,
+		seconds: $seconds, installed_at: $installedAt, bundle: $bundle,
+		token_logged: $tokenLogged, token_lines: ($tokenLines | tonumber? // null),
+		until_logged: $untilLogged, mounts: ($mounts | tonumber? // null),
+		log_lines_added: ($logLinesAdded | tonumber? // null),
+		log_last_logged: $logLast, log_started: $logStarted}' |
+		appendHistory
+}
+
+installedAt=""
+changesFile=$(mktemp 2>/dev/null) || changesFile=""
+# exitOnSignals: makes a signal end the call through an explicit exit, so the
+# end line and the caller both see 128 plus its number; only SIGKILL skips
+# onExit, which leaves the start line without its end.
+exitOnSignals() {
+	trap 'exit 129' HUP
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+}
+exitOnSignals
+# shellcheck disable=SC2329 # The EXIT trap runs it.
+onExit() {
+	local status=$?
+	recordEnd "$status" || historyFailed
+	if [[ -n $changesFile ]]; then
+		rm -f "$changesFile"
+	fi
+	exit "$status"
+}
+trap onExit EXIT
+recordStart || historyFailed
 
 # install-mods's stdout would mix into the log lines this prints.
-reloadToken="$(date +%s%N)-$$"
 export ITJ_BUNDLE_NAME=$bundleName
 export ITJ_BUNDLE_RELOAD_TRIGGER=$reload
 export ITJ_BUNDLE_RELOAD_TOKEN=$reloadToken
+export ITJ_BUNDLE_CHANGES_FILE=$changesFile
 if ! install-mods "${mods[@]}" >&2; then
 	exit 3
 fi
+installedAt=$(utcNow)
 
 if [[ -z $untilLine ]] && ((${#command[@]} == 0)); then
 	exit 0
@@ -250,7 +416,7 @@ runCommand() {
 		status=0
 		wait "$pid" || status=$?
 	done
-	trap - INT TERM HUP
+	exitOnSignals
 	return "$status"
 }
 

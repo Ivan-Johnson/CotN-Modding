@@ -86,7 +86,10 @@ row below, before the user toggles if it can:
 3. Add a row: the toggle's time, what ran just before (which command, which
    mods, from which worktree), whether the retry loaded, and anything else
    unusual (a deleted installed file, a game update, several sessions
-   installing at once).
+   installing at once). `itj-game-history.jsonl` beside `itj-game.lock`
+   names each call's session, command, checkout and bundle changes, with
+   UTC times: `jq -c 'select(.event == "end" and .status == 4)'` lists the
+   stalled calls, and the `start` line with the same `token` the caller.
 
 ## Stalls
 

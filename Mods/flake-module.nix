@@ -173,7 +173,10 @@ let
                 name = "live-game-run";
                 runtimeInputs = [
                         pkgs.coreutils
+                        pkgs.gawk
+                        pkgs.git
                         pkgs.gnugrep
+                        pkgs.jq
                         pkgs.util-linux
                         installMods
                 ];
@@ -202,8 +205,8 @@ let
                 text = builtins.readFile ./LiveGame/cotn-log-idle-notify.bash;
         };
 
-        # Tests the lock, the wait and the install options against a fake
-        # game log; see `Mods/LiveGame/test-live-game-run.bash`.
+        # Tests the lock, the wait, the install options and the history
+        # against a fake game log; see `Mods/LiveGame/test-live-game-run.bash`.
         liveGameRunTest =
                 pkgs.runCommand "cotn-live-game-run-test"
                         {
@@ -211,6 +214,7 @@ let
                                         liveGameRun
                                         pkgs.coreutils
                                         pkgs.gnugrep
+                                        pkgs.jq
                                         pkgs.util-linux
                                 ];
                         }

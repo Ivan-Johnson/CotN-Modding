@@ -108,6 +108,15 @@ do not: each group's role and what it is coupled to.
   listing. For the user, the dev shell's `cotn-log-idle-notify [SECONDS]`
   sends a desktop notification when the log has been idle for more than
   `SECONDS` (default 45).
+* Each `live-game-run` call appends a `start` and an `end` line to
+  `itj-game-history.jsonl` beside `itj-game.lock` in
+  `$COTN_LOCAL_MODS_DIR`: the caller's session and command, the checkout
+  and commit, the bundle's added and removed paths, the exit status, and
+  what the game logged (the reload token, full mod reloads, the last line).
+  To tie a stuck or failed run to its caller and install, read it rather
+  than other sessions' transcripts, e.g. `jq -c 'select(.event == "end" and
+  .status != 0)'`. Field meanings: `live-game-run.bash`'s header and
+  `recordStart`/`recordEnd`.
 
 ## Architecture
 
