@@ -156,7 +156,9 @@ try:
         if rpc.call("echo", {"after": "reinstall"}).result(timeout=5) != {"after": "reinstall"}:
             fail("a call after a reinstall failed")
 
-    # A game that starts with a call in the file skips it.
+    # A game that starts with a call in the file skips it when its session's
+    # heartbeat never changes; the check for that follows the next case, so
+    # it covers that case's game start too.
     stop_game()
     (mod_dir / "ipc-echo-heartbeat.txt").write_text("stale-1 7\n")
     with open(mod_dir / "ipc-echo-in.txt", "a") as channel:
@@ -165,6 +167,15 @@ try:
     with client() as rpc:
         if rpc.call("echo", {"fresh": True}).result(timeout=5) != {"fresh": True}:
             fail("a call after a game start failed")
+
+    # A call sent before the game starts runs once the game sees its
+    # session's heartbeat change.
+    stop_game()
+    with client() as rpc:
+        early = rpc.call("echo", {"early": True})
+        start_game()
+        if early.result(timeout=5) != {"early": True}:
+            fail("a call sent before a game start did not run")
     if "[Ipc] echo stale-1 " in log_path.read_text():
         fail("a game start ran a call from before it")
 finally:

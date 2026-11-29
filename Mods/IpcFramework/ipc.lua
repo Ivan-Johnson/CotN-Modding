@@ -37,7 +37,11 @@ Only a reinstall empties the in-file: the install deletes it. The bytes
 consumed so far are kept in a global variable, which survives reloads, so a
 reload neither repeats a message nor loses one, and a line still missing its
 newline waits for the next poll. A game that starts with the file already
-there skips what it holds.
+there keeps what it holds as a backlog, as most of it is from earlier games.
+A session whose heartbeat then changes is alive, though, so its lines in the
+backlog run when it goes live; a client may thus send before the game opens
+the channel. After a game restart, that runs again what a live client sent
+the game before it, answered or not.
 ]]
 
 -- The most of the in-file a poll reads; a file this big is reported once.
@@ -46,6 +50,8 @@ local MAX_BYTES = 1048576
 local POLL_SECONDS = 0.1
 -- heartbeat.timeout unless the opener sets it.
 local DEFAULT_TIMEOUT_SECONDS = 5
+-- An in-file line: its session, kind and text.
+local LINE_PATTERN = "^([%w_-]+) (%a+) ?(.*)$"
 
 -- Each channel's state, by in-file path, kept across reloads.
 -- luacheck: globals IpcFramework_channels
@@ -107,6 +113,8 @@ local function endSession(channel, reason)
 	end
 end
 
+local handleLine
+
 local function makeLive(channel, session, now)
 	local state = channel.state
 	if state.live then
@@ -114,11 +122,21 @@ local function makeLive(channel, session, now)
 	end
 	state.live = session
 	state.beatAt = state.beatAt or now
+	-- The session's lines that the in-file held when the game started.
+	local backlog = state.backlog or 0
+	if backlog > 0 then
+		local text = (readFile(channel.inPath) or ""):sub(1, backlog)
+		for line in text:gmatch("([^\n]*)\n") do
+			if line:match(LINE_PATTERN) == session then
+				handleLine(channel, line, now)
+			end
+		end
+	end
 end
 
-local function handleLine(channel, line, now)
+function handleLine(channel, line, now)
 	local state = channel.state
-	local session, kind, text = line:match("^([%w_-]+) (%a+) ?(.*)$")
+	local session, kind, text = line:match(LINE_PATTERN)
 	if not session then
 		report(channel, "malformed line", line)
 		return
@@ -144,6 +162,10 @@ local function handleLine(channel, line, now)
 			return
 		end
 		makeLive(channel, session, now)
+		-- Its backlog may have closed it.
+		if state.live ~= session then
+			return
+		end
 	end
 	local ok, err = pcall(channel.onMessage, session, unescape(text))
 	if not ok then
@@ -164,6 +186,7 @@ local function poll(channel, now)
 		-- A reinstall deleted the file, so what it holds now is all new.
 		state.offset = 0
 		state.head = nil
+		state.backlog = 0
 	end
 	text = text or ""
 	if #text >= MAX_BYTES and not channel.toldTooBig then
@@ -198,14 +221,16 @@ local function poll(channel, now)
 	end
 end
 
--- A channel's state as a game that has just started finds it: what the files
--- hold already is from an earlier game, and an unchanged heartbeat is no sign
--- of life.
+-- A channel's state as a game that has just started finds it: what the in-file
+-- holds already is a backlog, and an unchanged heartbeat is no sign of life.
 local function newState(inPath, beatPath)
 	local text = readFile(inPath) or ""
 	local session, beat = parseBeat(readFile(beatPath))
+	local length = completeLength(text)
 	return {
-		offset = completeLength(text),
+		offset = length,
+		-- The backlog's length; makeLive runs a session's lines in it.
+		backlog = length,
 		head = text:match("^[^\n]*\n"),
 		beatSession = session,
 		beat = beat,
