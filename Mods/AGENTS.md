@@ -58,9 +58,10 @@ do not: each group's role and what it is coupled to.
 
 * The docs built by `AuthoredDocs/` cover the whole Synchrony
   API. Read them as Markdown under `result/docs/official/markdown/` (run
-  `nix build .#docs` if `result` is missing), using the `grep` and `view`
-  tools: `grep` for a module or term, `view` for the page. `man-crypt` is a
-  dev-shell function for humans; it is not on an agent's `PATH`.
+  `nix build` if `result` is missing, as in a new worktree), using the
+  `grep` and `view` tools: `grep` for a module or term, `view` for the
+  page. `man-crypt` is a dev-shell function for humans; it is not on an
+  agent's `PATH`.
 * Look modules and events up there rather than guessing at signatures; the API
   is large and undocumented outside these pages. Where the docs are silent
   on a detail (return shapes, field names, actual runtime behavior), prefer

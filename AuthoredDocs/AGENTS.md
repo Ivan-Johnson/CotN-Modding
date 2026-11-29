@@ -8,7 +8,9 @@ second derivation: `Docs/Adr/0002-*` at the repo root.
 
 * Validate with `nix flake check`, which runs `check-docs.bash` over the built
   tree.
-* `nix build .#docs` builds the docs tree into `result/docs/`.
+* `nix build` builds every package and puts the docs tree at `result/docs/`.
+  `nix build .#docs` makes `result` itself the tree. Each checkout has its
+  own `result`, so a new worktree has none until it builds.
 * `man-crypt` (dev shell) rebuilds the docs and runs `man` against them, e.g.
   `man-crypt necro.game.object.Map` or `man-crypt -k map`; the build includes
   a `mandb` index, so searching works. It is for humans.
