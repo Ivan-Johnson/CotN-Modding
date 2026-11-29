@@ -15,6 +15,10 @@ question:
 1. Register a test in the claim test file of the page the answer belongs on,
    `Mods/ClaimTests/<page>.lua` (see below). Its `onLoad` sets up
    the situation and calls `api.observe(key, value)` for each value you want.
+   To learn how a value changes over time, observe a summary (when it first
+   and last changed, its extreme), not each change: a value that drifts, such
+   as the music's pitch, otherwise floods the output. On the beat,
+   `fixtures.timeline` records when each watched value changed.
 2. Lint with `luacheck --config Mods/.luacheckrc Mods`. It catches syntax
    errors and undefined globals in seconds; the live game only reports them
    after a full install and reload.
