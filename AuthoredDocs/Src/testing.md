@@ -4,8 +4,9 @@ For mod authors. How a mod contributes test cases to the repo's `TestFramework`
 framework, and how the mod loader reloads mods. The framework's dependency
 direction is recorded in `Docs/Adr/0003-test-framework-never-depends-on-mods.md`
 at the repo root. The test table's fields, `api.play` and `api.observe` are
-documented in `Mods/TestFramework/api.lua`; the shared helpers, `scene`
-among them, in `Mods/TestFramework/fixtures.lua`.
+documented in `Mods/TestFramework/api.lua`; the steps a no-beat test is
+written in, in `Mods/TestFramework/steps.lua`; the shared helpers in
+`Mods/TestFramework/fixtures.lua`.
 
 ## Exploring the game with a test
 
@@ -86,10 +87,13 @@ it as a regression test with real assertions.
 * A helper that registers tests for its caller, as `fixtures.scene` does,
   tags them with `api.callerFile()` so `--files` selects them with the
   caller's file; a test with no tag runs in every file selection.
-* To play the game step by step, mark the test `noBeat = true` and
-  `async = true` and drive it with `api.play`; read "No-beat mode" below
-  first. Check `fixtures.lua` before writing your own scene, wallColumn,
-  health, assertAt, or item helper (itemsAt, carries, grant, slotItem).
+* To play the game step by step, write a no-beat test as steps with
+  `steps.noBeat.scene`, one claim per test, as `Mods/ClaimTests/slimes.lua`
+  does; read "No-beat mode" below first. A raw input asserts nothing about
+  what it did, so check the outcome with `s.expect` (ADR 0013). Files not yet
+  moved to steps use `fixtures.scene`, or `noBeat = true` and `async = true`
+  with `api.play`. Check `fixtures.lua` before writing your own wallColumn,
+  health, or item helper (itemsAt, carries, grant, slotItem).
 * A survey test, one that checks odds or what a set of levels holds over
   many runs or trials, calls `api.smallSample()` from `onLoad` and, when it
   returns true, plays only a few runs or trials and skips the assertions

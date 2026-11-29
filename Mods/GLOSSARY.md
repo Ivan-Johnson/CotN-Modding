@@ -351,6 +351,12 @@ mod under test (ADR 0003).
 _Avoid_: Harness (the framework plus the runner, install scripts and flake
 files; ADR 0008)
 
+**Step**:
+One thing a no-beat test does, in order: send one raw player input, let real
+time pass, change the game (spawn an entity, call a function), or check the
+game's state (ADRs 0013 and 0014).
+_Avoid_: Turn (a simulation step of 1/30 second), beat, operation, op
+
 **Natural level**:
 A **Level** built by the game's own level generator from a seed, as a player
 meets it. A test plays one only when it asks for one.

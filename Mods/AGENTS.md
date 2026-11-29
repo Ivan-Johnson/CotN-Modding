@@ -20,6 +20,8 @@ do not: each group's role and what it is coupled to.
   code-test mod (ADR 0008).
 * `TestFramework/`: the test framework. `api.lua` holds the test contract
   and the `test-harness` channel's `run` and `stop` procedures,
+  `steps.lua` the **Steps** no-beat tests are written in (ADRs 0013 and
+  0014),
   `fixtures.lua` the shared helpers, and `TestFramework.lua` the framework's
   self-tests. No suite starts on load; `HostOnly/test-harness.py`, the
   `test-harness` CLI, starts one.

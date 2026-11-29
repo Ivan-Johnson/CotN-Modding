@@ -2,10 +2,13 @@ local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
 local Map = require "necro.game.object.Map"
 local Music = require "necro.audio.Music"
+local Object = require "necro.game.object.Object"
 local Tile = require "necro.game.tile.Tile"
+local Timer = require "system.utils.Timer"
 
 local api = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
+local steps = require "TestFramework.steps"
 
 -- Self-tests exercising the framework itself (api.lua's expectFail/crash
 -- recovery machinery), not any particular mod under test.
@@ -382,5 +385,67 @@ api.registerTest({
 		end)
 	end,
 })
+
+-- A steps scene runs its recorded steps in order, on an arena carved first.
+steps.noBeat.scene("stepsRunInOrder", function(s)
+	local slime = s.spawn("Slime", 2, 0)
+	s.expect(slime, { position = { 2, 0 }, health = 1, type = "Slime" })
+	for x = 1, 2 do
+		s.player.right()
+		s.expect(s.player, { position = { 1, 0 } })
+		s.expect(slime, x == 1 and { position = { 2, 0 } } or s.gone)
+	end
+	s.player.left()
+	s.expect(s.player, { position = { 0, 0 } })
+	local blocker = s.spawn("Slime", -1, 0)
+	s.later(Object).delete(blocker)
+	s.expect(blocker, s.gone)
+	local start
+	s.call(function()
+		start = Timer.getGlobalTime()
+	end)
+	s.delay(300)
+	s.call(function()
+		local waited = Timer.getGlobalTime() - start
+		assert(waited >= 0.3, string.format("s.delay(300) waited %.3f s", waited))
+		assert(s.player.entity == fixtures.player(), "s.player.entity is the player in s.call")
+	end)
+	-- More steps that finish at once than pcalls can nest.
+	for _ = 1, 300 do
+		s.expect(s.player, { health = 12 })
+	end
+end)
+
+-- The builder sets the run: the character plays as it says.
+steps.noBeat.scene("stepsBuilderSetsTheCharacter", function(s)
+	s.character("Dove")
+	s.expect(s.player, { type = "Dove" })
+end)
+
+-- A failing step fails the test, naming the builder's line and step number.
+steps.noBeat.scene("stepsFailureNamesItsLine", function(s)
+	s.expectFail()
+	s.expect(s.player, { position = { 1, 1 } })
+end)
+
+-- Reading a handle in the builder fails the test before its run starts.
+steps.noBeat.scene("stepsBuilderCannotReadTheGame", function(s)
+	s.expectFail()
+	local slime = s.spawn("Slime", 1, 0)
+	assert(slime.position)
+end)
+
+steps.noBeat.scene("stepsBuilderCannotReadThePlayer", function(s)
+	s.expectFail()
+	assert(s.player.position)
+end)
+
+-- An error in an s.call fails the test, naming the builder's line too.
+steps.noBeat.scene("stepsCallErrorNamesItsLine", function(s)
+	s.expectFail()
+	s.call(function()
+		error("deliberate")
+	end)
+end)
 
 print("[TestFramework] ready")

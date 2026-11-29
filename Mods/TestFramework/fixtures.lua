@@ -29,6 +29,22 @@ local function deleteAll(entityIDs)
 	end
 end
 
+-- Removes every enemy but the entities given, e.g. so that the enemies a
+-- natural level starts with cannot get in the way of the ones under test.
+local function removeEnemies(...)
+	local kept = {}
+	for _, entity in ipairs({ ... }) do
+		kept[entity.id] = true
+	end
+	local doomed = {}
+	for entity in Entities.entitiesWithComponents({ "ai" }) do
+		if not kept[entity.id] then
+			table.insert(doomed, entity.id)
+		end
+	end
+	deleteAll(doomed)
+end
+
 local function isWall(entity)
 	return entity.name:find("Wall", 1, true) ~= nil
 end
@@ -37,13 +53,13 @@ end
 -- player into floor, so neither the random enemies nor the level's walls
 -- skew a test. Entities attached to a wall (torches, spike traps) go with it.
 local function openArena(radius, keepType)
-	local doomed = {}
+	local kept = {}
 	for entity in Entities.entitiesWithComponents({ "ai" }) do
-		if entity.name ~= keepType then
-			table.insert(doomed, entity.id)
+		if entity.name == keepType then
+			table.insert(kept, entity)
 		end
 	end
-	deleteAll(doomed)
+	removeEnemies(unpack(kept))
 
 	local center = player().position
 	for y = center.y - radius, center.y + radius do
@@ -55,7 +71,7 @@ local function openArena(radius, keepType)
 		end
 	end
 
-	doomed = {}
+	local doomed = {}
 	for entity in Entities.entitiesWithComponents({ "position" }) do
 		local position = entity.position
 		if
@@ -484,6 +500,7 @@ return {
 	movePlayer = movePlayer,
 	openArena = openArena,
 	player = player,
+	removeEnemies = removeEnemies,
 	repeated = repeated,
 	scene = scene,
 	slotItem = slotItem,

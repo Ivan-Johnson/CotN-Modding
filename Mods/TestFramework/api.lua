@@ -100,7 +100,11 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
   timeoutTicks (integer?) - overrides TEST_TIMEOUT_TICKS, the ticks the test
     may take from its "Running" line, level load included, before it fails
     with "timed out" and the next test runs
-  onLoad (function(fixedSeed, finish), required)
+  beforeRun (function(test)?) - runs when the test is next, before its run
+    starts, on a copy of the test table that it may change: set any field
+    above, and onLoad. It must not touch the game, which still holds the
+    last test's level. An error in it fails the test without starting a run
+  onLoad (function(fixedSeed, finish), required unless beforeRun sets it)
     - runs once the level has loaded (and, for the empty level, emptied),
       and is passed FIXED_SEED; call the builtin assert(condition, reason) once per
       assertion. A failing assert aborts the rest of this test's onLoad
@@ -223,7 +227,10 @@ end
 
 local function registerTest(test)
 	assert(type(test.name) == "string", "registerTest requires a name")
-	assert(type(test.onLoad) == "function", "registerTest requires an onLoad callback")
+	assert(
+		type(test.onLoad) == "function" or type(test.beforeRun) == "function",
+		"registerTest requires an onLoad or beforeRun callback"
+	)
 	-- A malformed test fails when it runs, rather than stopping its file's
 	-- other tests from registering.
 	local malformed = test.zone ~= nil and "zone is levelGen.zone now"
@@ -322,8 +329,54 @@ local function latestCopy(queued)
 	return copy
 end
 
+-- Logs one test's outcome: err is nil when it passed. An expectFail test logs
+-- XFAIL for a failure and XPASS for a pass.
+local function report(test, err)
+	local elapsed = tickCount - test.startedAt
+	if err == nil then
+		if test.expectFail then
+			failureCount = failureCount + 1
+			log("XPASS", test.name, "expected this test to fail, but it passed", elapsed)
+		else
+			log("PASS", test.name, nil, elapsed)
+		end
+	elseif test.expectFail then
+		log("XFAIL", test.name, tostring(err), elapsed)
+	else
+		failureCount = failureCount + 1
+		log("FAIL", test.name, tostring(err), elapsed)
+	end
+end
+
+-- Runs test's beforeRun, if any; returns the error that fails the test, or nil.
+local function prepareTest(test)
+	if not test.beforeRun then
+		return nil
+	end
+	local ok, err = pcall(test.beforeRun, test)
+	if not ok then
+		return err
+	end
+	if type(test.onLoad) ~= "function" then
+		return "beforeRun set no onLoad"
+	end
+	return nil
+end
+
 local function runNextTest()
-	currentTest = queue[1] and latestCopy(table.remove(queue, 1))
+	while true do
+		currentTest = queue[1] and latestCopy(table.remove(queue, 1))
+		if not currentTest then
+			break
+		end
+		currentTest.startedAt = tickCount
+		print(string.format("[TestFramework] Running %s", currentTest.name))
+		local err = prepareTest(currentTest)
+		if not err then
+			break
+		end
+		report(currentTest, err)
+	end
 	currentRun = currentTest and currentTest.levelGen
 	if not currentTest then
 		running = false
@@ -343,8 +396,6 @@ local function runNextTest()
 		end
 		return
 	end
-	currentTest.startedAt = tickCount
-	print(string.format("[TestFramework] Running %s", currentTest.name))
 	startWhenIdle = true
 end
 
@@ -397,25 +448,6 @@ end)
 event.levelSequenceUpdate.add("TestFrameworkSeeSequence", { order = "markFinal", sequence = 1000 }, function(ev)
 	sequenceSeen = ev.sequence
 end)
-
--- Logs one test's outcome: err is nil when it passed. An expectFail test logs
--- XFAIL for a failure and XPASS for a pass.
-local function report(test, err)
-	local elapsed = tickCount - test.startedAt
-	if err == nil then
-		if test.expectFail then
-			failureCount = failureCount + 1
-			log("XPASS", test.name, "expected this test to fail, but it passed", elapsed)
-		else
-			log("PASS", test.name, nil, elapsed)
-		end
-	elseif test.expectFail then
-		log("XFAIL", test.name, tostring(err), elapsed)
-	else
-		failureCount = failureCount + 1
-		log("FAIL", test.name, tostring(err), elapsed)
-	end
-end
 
 -- Ends the running async test, once; later calls (e.g. a stray callback
 -- after a failure) do nothing.
