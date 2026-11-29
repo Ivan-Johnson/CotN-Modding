@@ -2,8 +2,8 @@
 
 For players. When within a beat your press lands, and the few things that run
 on the clock rather than on the beat: trap fuses and the stairs. Playing
-Cadence on 1-1, whose music has a beat every 0.52 s; times are seconds of
-music.
+Cadence on 1-1, whose music has a beat every 0.52 s ([tempo.md](./tempo.md));
+times are seconds of music.
 
 ## Pressing within a beat
 

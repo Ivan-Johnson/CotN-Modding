@@ -46,7 +46,7 @@ that land on it too.
   ([stairs-and-levels.md](./stairs-and-levels.md)).
 * **Tempo traps**: `TempoUpTrap` speeds the music up to 1.125 times its speed
   and `TempoDownTrap` slows it to 0.875 times, for a few seconds, before it
-  returns to normal.
+  returns to normal. Each level's own tempo: [tempo.md](./tempo.md).
 * **Confusion trap** (`ConfusionTrap`): reverses your directions for about ten
   beats: right moves you left and up moves you down.
 * **Scatter trap** (`ScatterTrap`): knocks your weapon, shovel, armor,

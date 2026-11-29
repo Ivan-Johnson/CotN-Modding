@@ -51,6 +51,8 @@ A wiki of linked pages about the game's things, for Cadence.
 * [sub-beat-timing.md](./sub-beat-timing.md): when within a beat a press
   counts, trap fuses, and the stairs' descent; dodging spikes with food or
   the heal spell, and free heals on the stairs.
+* [tempo.md](./tempo.md): each level's beats per minute, and what doubles
+  the tempo (Bolt, Coda, the Double Tempo mode).
 * [all-zones-mode.md](./all-zones-mode.md): the five-zone run, its bosses and
   its starting kit.
 * [shops.md](./shops.md): prices, buying, and the shopkeeper.
