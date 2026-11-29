@@ -328,8 +328,8 @@ in
                 ipc = ipcTest;
                 bundle-layout = bundleLayoutTest;
                 live-game-run = liveGameRunTest;
-                impure-tests = impureTestsTest;
-                impure-scope = impureScopeTest;
+                itj-impure-tests = impureTestsTest;
+                itj-impure-scope = impureScopeTest;
         };
 
         apps = {
