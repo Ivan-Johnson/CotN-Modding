@@ -83,41 +83,41 @@ end)
 -- A slime that appears with a wall on its loop starts at the first move of
 -- its pattern whose whole loop is clear of walls; it checks every tile of the
 -- loop, not only the next one. Each case is the slime, where it starts, the
--- wall, and where it is after each of four idles (nil: not checked).
+-- wall, and where it is after each idle (false: not checked).
 local START_CASES = {
 	BlueWallBelow = {
 		type = "Slime2",
 		start = { -4, 3 },
 		wall = { -4, 4 },
-		path = { { -4, 2 }, { -4, 2 }, nil, { -4, 3 } },
+		path = { { -4, 2 }, { -4, 2 }, false, { -4, 3 } },
 	},
 	OrangeWallRight = {
 		type = "Slime3",
 		start = { 3, -4 },
 		wall = { 4, -4 },
-		path = { { 3, -3 }, { 2, -3 }, nil, { 3, -4 } },
+		path = { { 3, -3 }, { 2, -3 }, false, { 3, -4 } },
 	},
 	OrangeWallDiagonal = {
 		type = "Slime3",
 		start = { -5, -4 },
 		wall = { -4, -3 },
-		path = { { -5, -3 }, { -6, -3 }, nil, { -5, -4 } },
+		path = { { -5, -3 }, { -6, -3 }, false, { -5, -4 } },
 	},
 	OrangeWallBelow = {
 		type = "Slime3",
 		start = { 4, 4 },
 		wall = { 4, 5 },
-		path = { { 3, 4 }, { 3, 3 }, nil, { 4, 4 } },
+		path = { { 3, 4 }, { 3, 3 }, false, { 4, 4 } },
 	},
 }
 for caseName, case in pairs(START_CASES) do
 	scene("slimeStartAvoids" .. caseName, function(s)
 		s.later(Tile).setType(case.wall[1], case.wall[2], "StoneWall")
 		local slime = s.spawn(case.type, case.start[1], case.start[2])
-		for index = 1, 4 do
+		for _, position in ipairs(case.path) do
 			s.player.idle()
-			if case.path[index] then
-				s.expect(slime, { position = case.path[index] })
+			if position then
+				s.expect(slime, { position = position })
 			end
 		end
 	end)
