@@ -20,8 +20,9 @@ expect() {
 	fi
 }
 
-# Harmless paths run nothing.
-expect none AuthoredDocs/Src/gotchas.md
+# Harmless paths run nothing. The first page is fictional on purpose, so that
+# no real page gaining claim tests changes the answer.
+expect none AuthoredDocs/Src/no-claim-tests-fixture.md
 expect none AuthoredDocs/AGENTS.md AuthoredDocs/Src/Sub/weapons.md
 expect none Docs/Adr/0001-crawl-is-mirrored-not-built.md AGENTS.md
 expect none GameData/foo.nix DocDownloader/bar.rs
