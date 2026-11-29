@@ -57,6 +57,30 @@
 
                         disjointUnion = pkgs.lib.foldl' pkgs.lib.attrsets.unionOfDisjoint { };
 
+                        # Every flake input `follows` this flake's nixpkgs, so pin
+                        # bumps go through flake.lock rather than per-input nixpkgs
+                        # versions. A lock node is a nixpkgs if its name starts with
+                        # `nixpkgs` (Nix names a second one `nixpkgs_2`) or it points
+                        # at the nixpkgs repo under another name.
+                        lockNodes = (builtins.fromJSON (builtins.readFile ./flake.lock)).nodes;
+                        isNixpkgs =
+                                name:
+                                let
+                                        original = lockNodes.${name}.original or { };
+                                in
+                                builtins.match "nixpkgs.*" name != null
+                                || (original.id or null) == "nixpkgs"
+                                || (original.repo or null) == "nixpkgs";
+                        lockedNixpkgs = builtins.filter isNixpkgs (builtins.attrNames lockNodes);
+                        nixpkgsCount = toString (builtins.length lockedNixpkgs);
+                        singleNixpkgs = pkgs.runCommand "cotn-single-nixpkgs" { } ''
+                                if [ ${nixpkgsCount} -ne 1 ]; then
+                                        echo "flake.lock holds ${nixpkgsCount} nixpkgs (${toString lockedNixpkgs}); give each input with a nixpkgs input \`inputs.nixpkgs.follows = \"nixpkgs\"\`" >&2
+                                        exit 1
+                                fi
+                                touch "$out"
+                        '';
+
                         # Flatten the modules
                         #
                         # e.g. `modules[*].packages` -> `merged.packages`
@@ -86,7 +110,10 @@
                                 merged.packages
                         ];
 
-                        checks.${system} = merged.checks;
+                        checks.${system} = disjointUnion [
+                                merged.checks
+                                { single-nixpkgs = singleNixpkgs; }
+                        ];
 
                         apps.${system} = merged.apps;
                 };
