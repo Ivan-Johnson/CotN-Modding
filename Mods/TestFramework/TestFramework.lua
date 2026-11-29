@@ -245,6 +245,28 @@ modTagged = {
 }
 api.registerTest(modTagged)
 
+-- A reload of a test file during a suite, without one of api.lua, registers
+-- the file's tests again; the suite must run the new registration, whose
+-- closures share state with the event handlers the reload added. The first
+-- test re-registers the second, as such a reload does.
+local reregistered = false
+api.registerTest({
+	name = "suiteRunsReregisteredTest",
+	onLoad = function()
+		reregistered = true
+		api.registerTest({
+			name = "suiteRunsReregisteredTestAfter",
+			onLoad = function() end,
+		})
+	end,
+})
+api.registerTest({
+	name = "suiteRunsReregisteredTestAfter",
+	onLoad = function()
+		assert(not reregistered, "the suite ran the registration from before the reload")
+	end,
+})
+
 api.registerTest({
 	name = "missingExpectedFiles",
 	onLoad = function()

@@ -114,8 +114,8 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
 local DEFAULT_CHARACTER = "Cadence"
 
 local tests = {}
--- The running suite's remaining tests, copies of those in `tests`, so a
--- suite can run again in the same load.
+-- The running suite's remaining tests, as registered when it started;
+-- runNextTest runs a copy of each one's latest registration.
 local queue = {}
 -- Whether a suite is running, from its run call to its completion line.
 local running = false
@@ -303,8 +303,27 @@ end)
 -- the run starts rather than in it.
 local startWhenIdle = false
 
+-- A copy of the test registered under queued's name now, or of queued if no
+-- test is. A reload of a test file during a suite, but not of this module,
+-- registers its tests again, along with new event handlers whose state only
+-- the new registration's closures share; the copy lets a suite run again in
+-- the same load.
+local function latestCopy(queued)
+	local test = queued
+	for _, registered in ipairs(tests) do
+		if registered.name == queued.name then
+			test = registered
+		end
+	end
+	local copy = {}
+	for key, value in pairs(test) do
+		copy[key] = value
+	end
+	return copy
+end
+
 local function runNextTest()
-	currentTest = table.remove(queue, 1)
+	currentTest = queue[1] and latestCopy(table.remove(queue, 1))
 	currentRun = currentTest and currentTest.levelGen
 	if not currentTest then
 		running = false
@@ -837,7 +856,7 @@ local function startQueue()
 	runNextTest()
 end
 
--- Queues copies of the installed tests the selectors select (see selects),
+-- Queues the installed tests the selectors select (see selects),
 -- then runs them. A test whose file is no longer installed stays registered
 -- when its mod is removed without a reload of this module, and is skipped.
 local function runSuite(selectors)
@@ -848,14 +867,7 @@ local function runSuite(selectors)
 		end
 	end
 	local selected, unmatched = selectTests(selectors, installed)
-	queue = {}
-	for _, test in ipairs(selected) do
-		local copy = {}
-		for key, value in pairs(test) do
-			copy[key] = value
-		end
-		table.insert(queue, copy)
-	end
+	queue = selected
 	for _, selector in ipairs(unmatched) do
 		failureCount = failureCount + 1
 		log("FAIL", selector, "no registered test matches this selector")
