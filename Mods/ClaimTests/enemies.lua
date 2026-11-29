@@ -5,10 +5,8 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence in no-beat mode on
--- an open floor, spawning enemies by hand at offsets from the player, who
--- starts at (0,0); "up" is toward negative y. Enemies spawned in different
--- quadrants do not interfere within the beats a test watches.
+-- Each test spawns enemies by hand. Enemies spawned in different quadrants do
+-- not interfere within the beats a test watches.
 
 local function scene(name, radius, setup, actions, checks)
 	fixtures.scene({ name = name, radius = radius, setup = setup, actions = actions, checks = checks })

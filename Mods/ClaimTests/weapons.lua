@@ -9,12 +9,11 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Every test plays Cadence in no-beat mode
--- on an open floor against tough Slimes spawned by hand. A step is one
--- situation: the weapon, the targets, the presses, and what must hold after.
--- Coordinates are in the facing frame: x is ahead, y is to the right-hand
--- side, so "up" on the screen is the left-hand side when facing right. `dir`
--- rotates the whole step to face another way.
+-- Every test fights tough Slimes spawned by hand. A step is one situation: the
+-- weapon, the targets, the presses, and what must hold after. Coordinates are
+-- in the facing frame: x is ahead, y is to the right-hand side, so "up" on the
+-- screen is the left-hand side when facing right. `dir` rotates the whole step
+-- to face another way.
 
 local ROTATE = {
 	right = function(x, y) return x, y end,

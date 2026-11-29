@@ -1,7 +1,6 @@
 local fixtures = require "TestFramework.fixtures"
 
--- Plays in no-beat mode on an open floor from (0,0), with the shrine at (1,0)
--- so "right" walks into it.
+-- The shrine is at (1,0), so "right" walks into it.
 
 -- Weapon, shovel and armor turn to obsidian; the ring stays.
 fixtures.scene({

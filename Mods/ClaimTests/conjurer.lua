@@ -7,9 +7,9 @@ local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Each test plays a run with the first level's secret room forced to the
--- conjurer's (TravelRune6), and plays Cadence inside that room. Positions
--- are relative to the Conjurer; "up" is toward negative y. The conjured items
--- are random, so the tests check their slot and place, not the item.
+-- conjurer's (TravelRune6), and plays inside that room. Positions are relative
+-- to the Conjurer. The conjured items are random, so the tests check their slot
+-- and place, not the item.
 
 local player = fixtures.player
 

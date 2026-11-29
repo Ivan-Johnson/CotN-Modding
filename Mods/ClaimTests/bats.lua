@@ -4,10 +4,9 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence in no-beat mode on an open floor with the player
--- at (0,0), spawning bats by hand unless it says otherwise; "up" is toward
--- negative y. A test that needs many random outcomes runs its trials inside
--- one test, since every test starts from the same seed.
+-- Each test spawns bats by hand unless it says otherwise. A test that needs
+-- many random outcomes runs its trials inside one test, since every test
+-- starts from the same seed.
 
 local TYPES = { "Bat", "Bat2", "Bat3" }
 local DAMAGE = { Bat = 1, Bat2 = 2, Bat3 = 3 }

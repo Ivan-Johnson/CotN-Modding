@@ -6,31 +6,13 @@ local Move = require "necro.game.system.Move"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence with her dagger in no-beat mode on an open floor,
--- spawning skeletons by hand at offsets from the player, who starts at (0,0).
--- The character is pinned because the game otherwise keeps whichever
--- character the previous test played.
+-- Each test spawns skeletons by hand and fights them with Cadence's dagger.
 
 local assertAt = fixtures.assertAt
 local health = fixtures.health
 
--- fixtures.scene, with the character pinned.
 local function scene(name, setup, actions, checks)
-	testsApi.registerTest({
-		name = name,
-		character = "Cadence",
-		noBeat = true,
-		async = true,
-		onLoad = function(_, finish)
-			fixtures.openArena(10)
-			local state = setup()
-			testsApi.play(actions, function(index)
-				if checks[index] then
-					checks[index](state)
-				end
-			end, finish)
-		end,
-	})
+	fixtures.scene({ name = name, setup = setup, actions = actions, checks = checks })
 end
 
 local function assertIs(entity, name, hp, what)
@@ -180,7 +162,6 @@ end, sequence("right", 1, "left", 2, "idle", 4, "right", 1, "left", 1), {
 for type, hits in pairs({ Skeleton2 = 1, Skeleton3 = 2 }) do
 	testsApi.registerTest({
 		name = "skeletonNaturalHeadlessCharge" .. type,
-		character = "Cadence",
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)

@@ -1,8 +1,6 @@
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence (12 health) in no-beat mode on an open floor from
--- (0,0), idling while a skeleton at (1,0) hits her. "up" is toward negative
--- y, so (0,-1) is beside her and (1,-1) diagonal.
+-- Each test idles while a skeleton at (1,0) hits the player.
 
 local player = fixtures.player
 local itemsNear = fixtures.itemsNear

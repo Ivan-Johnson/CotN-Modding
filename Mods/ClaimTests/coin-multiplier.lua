@@ -8,11 +8,10 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence in
--- no-beat mode on an open floor, with enemies spawned by hand. The framework's
--- Cadence starts with the coin items CoinsX15 and CoinsX2, so every test
--- starts by removing them and re-grants what it needs. "x1" is the chain
--- multiplier; the coin multiplier is the chain plus 0.5 per coin item.
+-- Each test spawns its enemies by hand. The framework's Cadence starts with the
+-- coin items CoinsX15 and CoinsX2, so every test starts by removing them and
+-- re-grants what it needs. "x1" is the chain multiplier; the coin multiplier is
+-- the chain plus 0.5 per coin item.
 
 local COIN_ITEMS = { "CoinsX15", "CoinsX2" }
 

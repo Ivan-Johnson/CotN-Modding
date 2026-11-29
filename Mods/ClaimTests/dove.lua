@@ -8,7 +8,7 @@ local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Each test plays Dove (Cadence where it shows the difference) in no-beat
--- mode, on an open floor unless it surveys a level; "up" is toward negative y.
+-- mode, on an open floor unless it surveys a level.
 
 local player = fixtures.player
 local health = fixtures.health

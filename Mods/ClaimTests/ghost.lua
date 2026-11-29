@@ -7,9 +7,6 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence in no-beat mode on
--- an open floor, spawning Ghosts by hand; "up" is toward negative y.
---
 -- A Ghost starts frozen and is freed only by the player's next move to a new
 -- tile, so spawn it before the move that should free it; a scene that only
 -- idles after the spawn would not move it.

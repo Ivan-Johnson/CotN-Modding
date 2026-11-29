@@ -6,9 +6,8 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence in no-beat mode on
--- an open floor with 100 health, so a hit shows as a small drop. The player
--- starts at (0,0) with one bomb; "up" is toward negative y.
+-- Each test starts with one bomb and 100 health, so a hit shows as a small
+-- drop.
 
 local RING = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 } }
 

@@ -70,6 +70,12 @@ it as a regression test with real assertions.
   lists the fields. A test that plays several runs starts each with
   `api.newRun`. A test that starts a run itself, or adds a `levelGenerate` or
   `levelSequenceUpdate` handler, fails `nix flake check`.
+* Every test plays [Cadence](./cadence.md), with 12 health, unless it names
+  a `character`, and its player starts at (0,0). "Up" is toward negative y,
+  so (0,1) is the tile below the player. `fixtures.scene` and
+  `steps.noBeat.scene` play in no-beat mode on an open floor; `steps` carves
+  that floor only on the empty level. A test file's comments do not restate
+  these defaults.
 * Registering a name that is already registered replaces the earlier test: a
   reload can run a mod's load-time `registerTest()` calls again, and the
   replacement keeps each test running once. The entrypoint fails if a test

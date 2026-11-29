@@ -12,10 +12,10 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays a single-zone run as Cadence in no-beat mode. A level
--- change lands a second or more after the step that causes it, so tests poll
--- for it, and each ends on the level it changed to: a change still pending
--- would land in the next test.
+-- Each test plays a single-zone run in no-beat mode. A level change lands a
+-- second or more after the step that causes it, so tests poll for it, and each
+-- ends on the level it changed to: a change still pending would land in the
+-- next test.
 
 local MINIBOSSES = {
 	[1] = { BatMiniboss = true, Minotaur = true, Dragon = true },

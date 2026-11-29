@@ -1,8 +1,6 @@
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence (12 health) in no-beat mode on an open floor from
--- (0,0), with the shrine on row y = 0. "up" is toward negative y, so the tile
--- below it is y = 1.
+-- Each test puts the shrine on row y = 0.
 
 -- Eating at full health right beside it drops an item below it; eating while
 -- hurt, or three tiles away, does not.

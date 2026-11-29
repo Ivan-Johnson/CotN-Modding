@@ -1,8 +1,6 @@
 local fixtures = require "TestFramework.fixtures"
 
--- Plays in no-beat mode on an open floor from (0,0), with the shrine at (1,0)
--- so "right" walks into it. "up" is toward negative y, so the row below the
--- shrine is y = 1.
+-- The shrine is at (1,0), so "right" walks into it.
 
 -- Bag of Holding and two Food1 into the inventory, three items below.
 fixtures.scene({

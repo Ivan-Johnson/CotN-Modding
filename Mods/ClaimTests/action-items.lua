@@ -5,9 +5,8 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence in no-beat mode on an open floor, holding the item
--- under test, with 100 health so a hit shows as a small drop. The player
--- starts at (0,0); "up" is toward negative y.
+-- Each test holds the item under test, with 100 health so a hit shows as a
+-- small drop.
 
 local RING = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 } }
 
@@ -49,17 +48,14 @@ local function freezeTurns(entity)
 	return entity.freezable.remainingTurns
 end
 
--- Like fixtures.scene, but always as Cadence, whatever character the game
--- last used, and holding item.
+-- Like fixtures.scene, but holding item.
 local function scene(name, item, setup, actions, checks)
 	testsApi.registerTest({
 		name = name,
 		file = "action-items.lua",
-		character = "Cadence",
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)
-			assert(player().name == "Cadence", "playing as " .. player().name)
 			fixtures.openArena(8)
 			player().health.health = 100
 			player().health.maxHealth = 100

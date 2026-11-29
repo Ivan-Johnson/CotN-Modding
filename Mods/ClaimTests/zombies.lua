@@ -6,8 +6,7 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each scene plays Cadence in no-beat mode on an open floor, spawning Zombies
--- by hand; "up" is toward negative y. A Zombie's first direction is random,
+-- Each scene spawns Zombies by hand. A Zombie's first direction is random,
 -- so the scenes set it after the spawn. Direction codes: 1 right, 3 up,
 -- 5 left, 7 down.
 

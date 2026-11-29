@@ -2,9 +2,7 @@ local Entities = require "system.game.Entities"
 
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays in no-beat mode on an open floor from (0,0), with the
--- shrine at (1,0) so "right" walks into it. "up" is toward negative y, so
--- the tile below the shrine is (1,1).
+-- Each test spawns the shrine at (1,0), so "right" walks into it.
 
 local player = fixtures.player
 local itemsAt = fixtures.itemsAt

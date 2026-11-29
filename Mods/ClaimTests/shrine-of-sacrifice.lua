@@ -1,7 +1,6 @@
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays in no-beat mode on an open floor from (0,0), with a Slime at
--- (1,0) that "right" kills. "up" is toward negative y.
+-- Each test has a Slime at (1,0) that "right" kills.
 
 -- Five kills on a tile orthogonally beside it, then one item on each of the
 -- three tiles below it.

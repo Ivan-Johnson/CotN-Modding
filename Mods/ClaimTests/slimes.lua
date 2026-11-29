@@ -4,9 +4,6 @@ local Tile = require "necro.game.tile.Tile"
 local t = require "TestFramework.steps"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence (12 health) in no-beat mode, from (0,0); "up" is
--- toward negative y. Slime is green, Slime2 blue, Slime3 orange.
-
 local scene = t.noBeat.scene
 
 -- Records, for each value in values, an idle and then a check that handle's

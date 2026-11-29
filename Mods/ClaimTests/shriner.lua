@@ -5,11 +5,11 @@ local ShrineGeneration = require "necro.game.level.ShrineGeneration"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Every test plays Cadence on a level whose secret room is forced to be the
--- shriner's (TravelRune7), through the test's levelGen. Positions are taken
--- relative to the Shriner, who stands at the back of the room: the shrines
--- are the row two tiles in front of him, and the rune out is two tiles in
--- front of the shrines. "up" is toward negative y, so "in front" is +y.
+-- Every test plays a level whose secret room is forced to be the shriner's
+-- (TravelRune7), through the test's levelGen. Positions are taken relative to
+-- the Shriner, who stands at the back of the room: the shrines are the row two
+-- tiles in front of him, and the rune out is two tiles in front of the shrines.
+-- "In front" is +y.
 
 -- A test's levelGen, with the shriner's room on its first floor of zone.
 local function shrinerLevel(zone)

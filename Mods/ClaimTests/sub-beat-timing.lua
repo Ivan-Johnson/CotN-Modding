@@ -5,10 +5,10 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays a fixtures.timeline on an open arena, as Cadence on 1-1,
--- whose music has a beat every 0.52 s. Times are seconds from a beat. The
--- player stands at (0,0); "right" steps onto (1,0), where the test puts a
--- trap or the stairs. Health starts at 10 of 20, so heals show.
+-- Each test plays a fixtures.timeline on an open arena on 1-1, whose music has
+-- a beat every 0.52 s. Times are seconds from a beat. "Right" steps onto (1,0),
+-- where the test puts a trap or the stairs. Health starts at 10 of 20, so heals
+-- show.
 
 local player = fixtures.player
 local eventsOf = fixtures.eventsOf

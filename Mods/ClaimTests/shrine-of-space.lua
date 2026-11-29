@@ -2,9 +2,7 @@ local Entities = require "system.game.Entities"
 
 local fixtures = require "TestFramework.fixtures"
 
--- Plays in no-beat mode on an open floor from (0,0), with the shrine at (1,0)
--- so "right" walks into it. "up" is toward negative y, so the row below the
--- shrine is y = 1.
+-- The shrine is at (1,0), so "right" walks into it.
 
 -- Three shovels in the row below.
 fixtures.scene({

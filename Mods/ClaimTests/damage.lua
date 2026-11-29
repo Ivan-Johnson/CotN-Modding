@@ -6,9 +6,9 @@ local Inventory = require "necro.game.item.Inventory"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Most tests play Cadence in no-beat mode on an open floor with 100 health, so
--- a hit shows as a small drop. The player starts at (0,0). A Skeleton next to
--- the player hits on the third beat and every second beat after.
+-- Most tests play in no-beat mode with 100 health, so a hit shows as a small
+-- drop. A Skeleton next to the player hits on the third beat and every second
+-- beat after.
 
 local player = fixtures.player
 local health = fixtures.health

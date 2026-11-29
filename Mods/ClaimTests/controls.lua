@@ -6,8 +6,7 @@ local Turn = require "necro.cycles.Turn"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence on an open
--- floor in no-beat mode ("up" is toward negative y), except the rhythm test.
+-- Each test plays in no-beat mode, except the rhythm test.
 
 local RIGHT, UP, LEFT, DOWN = 1, 3, 5, 7
 

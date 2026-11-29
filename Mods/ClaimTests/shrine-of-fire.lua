@@ -1,7 +1,6 @@
 local fixtures = require "TestFramework.fixtures"
 
--- Plays in no-beat mode on an open floor from (0,0), facing right, with the
--- shrine at (3,0). "up" is toward negative y, so the row below it is y = 1.
+-- The player faces right, with the shrine at (3,0).
 
 -- A fireball sets it off, and one item appears on each of the three tiles
 -- below it.

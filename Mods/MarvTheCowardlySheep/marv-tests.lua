@@ -10,11 +10,10 @@ end
 local fixtures = require "TestFramework.fixtures"
 local marvMod = require "MarvTheCowardlySheep.MarvTheCowardlySheep"
 
--- Each test plays Muriel in no-beat mode on an open floor.
--- Muriel starts at (0,0) sharing Marv's tile; "up" is toward negative y. Two
--- steps right leave Muriel at (2,0) and Marv at (1,0), so his Fright zone is
--- x in -4..0, y in -2..2, less its leading corners (0,-2) and (0,2) and any
--- tile a wall hides from him.
+-- Each test plays Muriel, who starts on Marv's tile. Two steps right leave
+-- Muriel at (2,0) and Marv at (1,0), so his Fright zone is x in -4..0, y in
+-- -2..2, less its leading corners (0,-2) and (0,2) and any tile a wall hides
+-- from him.
 
 local function sheep()
 	return Entities.getEntityByID(fixtures.player().characterWithFollower.followerID)

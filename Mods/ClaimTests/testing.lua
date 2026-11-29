@@ -4,8 +4,6 @@ local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Backs testing.md's "No-beat mode" section: no-beat mode runs two clocks.
--- Each test plays Cadence in no-beat mode on an open floor, from (0,0); "up"
--- is toward negative y.
 
 local player = fixtures.player
 local health = fixtures.health

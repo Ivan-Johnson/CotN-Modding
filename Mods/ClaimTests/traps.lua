@@ -14,7 +14,7 @@ local fixtures = require "TestFramework.fixtures"
 -- no-beat mode, where the fuse still runs in real time and lands in a turn of
 -- its own, without input, while beats pass only on input: a wait that counts
 -- beats is a run of idles. Tempo traps change the music's speed, so their tests
--- play to the beat. "up" is toward negative y.
+-- play to the beat.
 
 local health = fixtures.health
 local player = fixtures.player

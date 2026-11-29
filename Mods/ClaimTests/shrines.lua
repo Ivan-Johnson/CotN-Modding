@@ -3,9 +3,7 @@ local Entities = require "system.game.Entities"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each scene plays in no-beat mode on an open floor, from (0,0), with a shrine
--- spawned at (1,0) so "right" walks into it. "up" is toward negative y, so the
--- row below the shrine is y = 1.
+-- Each scene spawns a shrine at (1,0), so "right" walks into it.
 
 local player = fixtures.player
 local itemsAt = fixtures.itemsAt

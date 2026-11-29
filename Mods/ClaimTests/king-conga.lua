@@ -7,10 +7,10 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence in no-beat mode on the 1-4 boss level, with the
--- boss forced to King Conga and the room's other enemies (bats, ghosts)
--- removed. The player starts at (0,0) below the boss room; the throne is at
--- (0,-17), and the first step onto y = -7 starts the fight.
+-- Each test plays in no-beat mode on the 1-4 boss level, with the boss forced
+-- to King Conga and the room's other enemies (bats, ghosts) removed. The player
+-- starts below the boss room; the throne is at (0,-17), and the first step onto
+-- y = -7 starts the fight.
 
 local THRONE_X, THRONE_Y = 0, -17
 

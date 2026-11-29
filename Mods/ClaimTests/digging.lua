@@ -6,8 +6,7 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Each test plays Cadence in no-beat mode on
--- an open floor; a wall sits on the tile to the right of the player, so one
+-- In each test a wall sits on the tile to the right of the player, so one
 -- "right" either digs it (it becomes Floor, the player stays) or leaves it.
 
 local tileName = fixtures.tileName
