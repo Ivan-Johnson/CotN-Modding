@@ -10,9 +10,10 @@ argument-hint: "<page or mechanic, e.g. traps.md>"
 # Document a game mechanic
 
 Turn one subject (a page of `AuthoredDocs/Src/`) into verified conclusions
-and the tests that keep them true. Invoke `itj-good-prose` first. The page
-shape, audiences and conventions are in `AuthoredDocs/AGENTS.md` and
-`AuthoredDocs/GLOSSARY.md`; how to write and run a test is in
+and the tests that keep them true. Invoke `itj-good-prose` first: its
+"Bounded" rule is the shape of a player page's claims. The page's audiences
+are in `AuthoredDocs/AGENTS.md` and `AuthoredDocs/GLOSSARY.md`; how to write
+and run a test is in
 `AuthoredDocs/Src/testing.md`. Read all three.
 
 Running many pages at once: [SWEEP.md](./SWEEP.md).

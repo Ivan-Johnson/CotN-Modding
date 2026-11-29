@@ -31,19 +31,9 @@ second derivation: `Docs/Adr/0001-*` and `0002-*` at the repo root.
 
 ## Conventions
 
-* Strict Bash, quoted paths, `readonly` config, behavior in functions rather
-  than another task runner. The reasoning behind each converter step lives in
-  comments beside it in `html-to-docs.bash`.
 * Every man page needs `.SH NAME`, or `whatis` and `apropos` index nothing, so
   a page with no `<h1>` hard-fails. The tests' `write_page` supplies a heading
   and `write_raw_page` opts out.
-* Preserve the explicitly rejected malformed events URL in `REJECT_REGEX`
-  unless the upstream link is known to be fixed.
-
-## Tests
-
-* `test-html-to-docs.bash` generates its fixtures rather than committing them.
-  When adding a behavior, add a case that fails without it.
 
 ## Glossary
 

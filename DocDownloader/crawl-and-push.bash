@@ -30,6 +30,8 @@ readonly ACCEPT_REGEX_PRODUCTION='.*'
 #
 #   Expected: https://vortexbuffer.com/synchrony/docs/events/object
 #   Actual:   https://vortexbuffer.com/synchrony/docs/events/events/object
+#
+# Keep rejecting it until the upstream link is known to be fixed.
 readonly REJECT_REGEX='synchrony/docs/events/events/object'
 
 case "${BUILD_MODE:-debug}" in

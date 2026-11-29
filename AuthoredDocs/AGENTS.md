@@ -32,23 +32,12 @@ second derivation: `Docs/Adr/0002-*` at the repo root.
 ## Conventions
 
 * `check-docs.bash` asserts over a whole build, catching what two-page fixtures
-  cannot. Each assertion is paired with a guard against passing over nothing,
-  since a check that silently examines no files looks exactly like one that
-  passes.
+  cannot.
 * `htmlq --pretty` reflows the `minimal-html` tree onto its own lines, so an
   assertion over it must match within a single line: `<h1>Home` matches where
   `<h1>Home</h1>` does not.
-* A player page states conclusions only. A claim's scope (the character, the
-  mode) bounds it; the experiment's setup and trial counts belong in the commit
-  message and the tests, and a claim that could not be concluded is left out.
-  Open questions go to the issue tracker. `check-docs.bash` fails a player page
-  (one with a line starting `For players.`) that says `` `guess` ``,
-  `untested`, `not measured`, `measured as`, `seen in one`, `no-beat mode` or
-  `CotN 4.`.
-* Every claim on a player page has a test in `Mods/ClaimTests/<page>.lua`,
-  which backs no other page. Check a claim
-  that an enemy never does something on enemies that come with the level, not
-  only spawned ones.
+* A player page is one with a line starting `For players.`; its claim tests
+  are in `Mods/ClaimTests/<page>.lua`, which backs no other page.
 * To document a game mechanic, use the `cotn-document-mechanic` skill.
 
 ## Glossary

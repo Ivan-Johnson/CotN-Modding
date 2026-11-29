@@ -43,9 +43,7 @@ do not: each group's role and what it is coupled to.
   * `itj-impure-tests.bash`: the live test run, each pass one
     `live-game-run ... -- test-harness run`. It parses the result lines
     `TestFramework/api.lua` prints. `itj-impure-scope.bash`
-    decides when `build-release` runs it. Its last line totals the run's
-    results, and `build-release` shows that line when the run passes, so
-    keep it last.
+    decides when `build-release` runs it.
   * `test-<name>.*`: the offline test of `<name>`, run by `nix flake check`,
     except `test-fake-game.bash`, the fake game those tests share.
     `test-bytecode-api.lua` tests `ScrapeGameData/BytecodeApi.lua`, and
