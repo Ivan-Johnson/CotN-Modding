@@ -70,7 +70,12 @@ it as a regression test with real assertions.
   lists the fields. A test that plays several runs starts each with
   `api.newRun`. A test that starts a run itself, or adds a `levelGenerate` or
   `levelSequenceUpdate` handler, fails `nix flake check`.
-* Every test plays [Cadence](./cadence.md), with 12 health, unless it names
+* Every test plays an all-zones run unless its `levelGen` names a `mode`, so
+  the player starts with that mode's health and kit
+  ([all-zones-mode.md](./all-zones-mode.md)). A test about a single-zone run
+  sets `mode = "SingleZone"`; on the empty level, that is
+  `levelGen = { type = "empty", mode = "SingleZone" }`.
+* Every test plays [Cadence](./cadence.md), with 6 health, unless it names
   a `character`, and its player starts at (0,0). "Up" is toward negative y,
   so (0,1) is the tile below the player. `fixtures.scene` and
   `steps.noBeat.scene` play in no-beat mode on an open floor; `steps` carves

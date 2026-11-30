@@ -1,5 +1,6 @@
 local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
+local GameSession = require "necro.client.GameSession"
 local Map = require "necro.game.object.Map"
 local Music = require "necro.audio.Music"
 local Object = require "necro.game.object.Object"
@@ -51,6 +52,15 @@ api.registerTest({
 	end,
 })
 
+-- Asserts that no entity is left but the player and what it holds.
+local function assertOnlyThePlayer()
+	local player = fixtures.player()
+	for entity in Entities.entitiesWithComponents({ "position" }) do
+		local held = entity.item and entity.item.holder == player.id
+		assert(entity.id == player.id or held, "an entity was left: " .. entity.name)
+	end
+end
+
 -- Without a levelGen, a test plays the empty level: every tile LevelBorder
 -- but the player's Floor, and no entity but the player and what it holds.
 api.registerTest({
@@ -69,11 +79,26 @@ api.registerTest({
 			end
 		end
 		assert(#others == 0, "tiles: " .. table.concat(others, " ", 1, math.min(#others, 10)))
-		for entity in Entities.entitiesWithComponents({ "position" }) do
-			local held = entity.item and entity.item.holder == player.id
-			assert(entity.id == player.id or held, "an entity was left: " .. entity.name)
-		end
+		assertOnlyThePlayer()
 		assert(CurrentLevel.getNumber() == 1, "on level " .. CurrentLevel.getNumber())
+	end,
+})
+
+-- A test plays an all-zones run unless its levelGen names a mode.
+api.registerTest({
+	name = "runsAreAllZonesByDefault",
+	onLoad = function()
+		assert(GameSession.getCurrentModeID() == "AllZones", "playing " .. tostring(GameSession.getCurrentModeID()))
+	end,
+})
+
+-- An empty levelGen plays the empty level in the mode it names.
+api.registerTest({
+	name = "emptyLevelGenSetsTheMode",
+	levelGen = { type = "empty", mode = "SingleZone" },
+	onLoad = function()
+		assert(GameSession.getCurrentModeID() == "SingleZone", "playing " .. tostring(GameSession.getCurrentModeID()))
+		assertOnlyThePlayer()
 	end,
 })
 
@@ -118,11 +143,13 @@ api.registerTest({
 	end,
 })
 
+-- zone and floor start the test there: zone 2's third floor, level 7 of
+-- an all-zones run.
 api.registerTest({
 	name = "levelGenStartsOnItsFloor",
 	levelGen = { type = "natural", zone = 2, floor = 3 },
 	onLoad = function()
-		assert(CurrentLevel.getNumber() == 3, "on level " .. CurrentLevel.getNumber())
+		assert(CurrentLevel.getNumber() == 7, "on level " .. CurrentLevel.getNumber())
 		assert(CurrentLevel.getZone() == 2, "in zone " .. CurrentLevel.getZone())
 	end,
 })
@@ -411,8 +438,9 @@ steps.noBeat.scene("stepsRunInOrder", function(s)
 		assert(s.player.entity == fixtures.player(), "s.player.entity is the player in s.call")
 	end)
 	-- More steps that finish at once than pcalls can nest.
+	-- An all-zones run starts Cadence at 6 health.
 	for _ = 1, 300 do
-		s.expect(s.player, { health = 12 })
+		s.expect(s.player, { health = 6 })
 	end
 end)
 

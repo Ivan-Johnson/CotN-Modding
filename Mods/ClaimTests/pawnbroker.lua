@@ -76,7 +76,7 @@ an attack on the adjacent Pawnbroker, or idle if he is not adjacent.
 local function pawnScene(spec)
 	testsApi.registerTest({
 		name = spec.name,
-		levelGen = { type = "natural", zone = spec.zone, secretRoom = "TravelRune8" },
+		levelGen = { type = "natural", zone = spec.zone, mode = "SingleZone", secretRoom = "TravelRune8" },
 		async = true,
 		noBeat = true,
 		timeoutTicks = 20000,

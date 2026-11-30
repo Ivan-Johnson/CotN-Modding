@@ -117,7 +117,7 @@ local function bossScene(name, prepare, actions, checks, after)
 	testsApi.registerTest({
 		name = name,
 		character = "Cadence",
-		levelGen = { type = "natural", floor = 4, boss = Boss.Type.KING_CONGA },
+		levelGen = { type = "natural", floor = 4, mode = "SingleZone", boss = Boss.Type.KING_CONGA },
 		noBeat = true,
 		async = true,
 		timeoutTicks = 30000,

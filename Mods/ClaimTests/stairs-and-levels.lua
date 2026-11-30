@@ -128,7 +128,7 @@ end
 
 -- Tests that need the first level's stairs and miniboss play the natural
 -- level; the others only leave the first level.
-local NATURAL = { type = "natural" }
+local NATURAL = { type = "natural", mode = "SingleZone" }
 
 local function scene(name, body, levelGen)
 	testsApi.registerTest({

@@ -13,7 +13,7 @@ local fixtures = require "TestFramework.fixtures"
 
 -- A test's levelGen, with the shriner's room on its first floor of zone.
 local function shrinerLevel(zone)
-	return { type = "natural", zone = zone, secretRoom = "TravelRune7" }
+	return { type = "natural", zone = zone, secretRoom = "TravelRune7", mode = "SingleZone" }
 end
 
 local player = fixtures.player
@@ -124,6 +124,7 @@ end
 -- shrines it has not yet given.
 testsApi.registerTest({
 	name = "shrinerPool",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	onLoad = function()
 		local seen = {}
 		local count = 0

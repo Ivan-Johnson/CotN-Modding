@@ -27,8 +27,16 @@ local function assertFacing(entity, direction, what)
 	assert(actual == direction, string.format("%s: expected facing %d, got %d", what, direction, actual))
 end
 
-local function scene(name, setup, actions, checks)
-	fixtures.scene({ name = name, radius = 12, setup = setup, actions = actions, checks = checks })
+-- levelGen (optional) is the test's, as in api.lua; without it, the empty level.
+local function scene(name, setup, actions, checks, levelGen)
+	fixtures.scene({
+		name = name,
+		levelGen = levelGen,
+		radius = 12,
+		setup = setup,
+		actions = actions,
+		checks = checks,
+	})
 end
 
 -- The first direction is one of the four straight ones, at random: 60 spawns
@@ -133,7 +141,7 @@ end, { "idle", "idle", "idle", "idle", "idle", "idle", "up", "idle", "idle" }, {
 	[9] = function(z)
 		assertAt(z, -1, 0, "keeps walking")
 	end,
-})
+}, { type = "empty", mode = "SingleZone" })
 
 -- A zombie never turns toward the player: next to the player but facing away,
 -- or walking along the line beside the player, or passing one tile away, it
@@ -158,7 +166,7 @@ end, fixtures.repeated("idle", 12), {
 		assertAt(s.passing, 2, -1, "walked past")
 		assert(health() == 12, "no zombie hit the player")
 	end,
-})
+}, { type = "empty", mode = "SingleZone" })
 
 -- One dagger hit kills a zombie, here from its side.
 scene("zombieDiesToOneHit", function()
@@ -197,6 +205,7 @@ end
 -- place, except where a bounce trap pushes it.
 testsApi.registerTest({
 	name = "naturalZombieFollowsTheRules",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	noBeat = true,
 	async = true,
 	onLoad = function(_, finish)

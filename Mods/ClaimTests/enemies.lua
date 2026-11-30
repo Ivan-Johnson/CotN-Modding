@@ -9,7 +9,14 @@ local fixtures = require "TestFramework.fixtures"
 -- not interfere within the beats a test watches.
 
 local function scene(name, radius, setup, actions, checks)
-	fixtures.scene({ name = name, radius = radius, setup = setup, actions = actions, checks = checks })
+	fixtures.scene({
+		name = name,
+		levelGen = { type = "empty", mode = "SingleZone" },
+		radius = radius,
+		setup = setup,
+		actions = actions,
+		checks = checks,
+	})
 end
 
 local wallColumn = fixtures.wallColumn

@@ -43,7 +43,7 @@ end
 for zone = 1, 5 do
 	testsApi.registerTest({
 		name = "shopLayoutZone" .. zone,
-		levelGen = { type = "natural", zone = zone },
+		levelGen = { type = "natural", zone = zone, mode = "SingleZone" },
 		onLoad = function()
 			local keeper, wares = findShop()
 			local x, y = keeper.position.x, keeper.position.y

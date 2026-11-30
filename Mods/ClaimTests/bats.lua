@@ -105,6 +105,7 @@ for _, typeName in ipairs(TYPES) do
 		end
 		fixtures.scene({
 			name = "batCornered" .. typeName .. "At" .. x .. y,
+			levelGen = { type = "empty", mode = "SingleZone" },
 			setup = function()
 				trace = {}
 				full = health()
@@ -312,4 +313,4 @@ asyncTest("batNaturalBatsMoveTheSame", function(_, finish)
 		assert(moves >= 10, "the level's Bats moved")
 		finish()
 	end)
-end, { type = "natural" })
+end, { type = "natural", mode = "SingleZone" })

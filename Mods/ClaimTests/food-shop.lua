@@ -105,9 +105,11 @@ end
 -- in front of him on the left and a heart container on the right, each
 -- priced in gold at its usual price, and the way back 4 tiles in front of him.
 for zone = 1, 5 do
+	local levelGen = foodShopLevel(zone)
+	levelGen.mode = "SingleZone"
 	testsApi.registerTest({
 		name = "foodShopRoomZone" .. zone,
-		levelGen = foodShopLevel(zone),
+		levelGen = levelGen,
 		async = true,
 		timeoutTicks = 30000,
 		onLoad = function(_, finish)

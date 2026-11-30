@@ -134,9 +134,11 @@ end
 -- The room: 5 by 7 floor tiles, the rune in the middle of the second row from
 -- one end, three items across the middle row, no enemies, and no prices.
 for _, zone in ipairs({ 1, 3 }) do
+	local levelGen = arenaLevel(zone)
+	levelGen.mode = "SingleZone"
 	testsApi.registerTest({
 		name = "arenaRoomZone" .. zone,
-		levelGen = arenaLevel(zone),
+		levelGen = levelGen,
 		async = true,
 		noBeat = true,
 		timeoutTicks = 30000,

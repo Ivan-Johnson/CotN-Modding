@@ -11,8 +11,10 @@ local fixtures = require "TestFramework.fixtures"
 local assertAt = fixtures.assertAt
 local health = fixtures.health
 
-local function scene(name, setup, actions, checks)
-	fixtures.scene({ name = name, setup = setup, actions = actions, checks = checks })
+-- levelGen (optional) is the test's, as in api.lua; without it, the empty
+-- level.
+local function scene(name, setup, actions, checks, levelGen)
+	fixtures.scene({ name = name, setup = setup, actions = actions, checks = checks, levelGen = levelGen })
 end
 
 local function assertIs(entity, name, hp, what)
@@ -72,7 +74,7 @@ for type, stats in pairs(STATS) do
 			assert(health() == 12 - 2 * stats.damage, "a second hit two beats later")
 			assertAt(things.asleep, 0, -4, "four tiles away sleeps")
 		end,
-	})
+	}, { type = "empty", mode = "SingleZone" })
 end
 
 scene("skeletonDaggerKillsSkeleton", function()
@@ -120,7 +122,7 @@ local function chargeScene(name, type, hits, dir, sign, blocker)
 	scene(name, function()
 		blocker(5 * sign)
 		return fixtures.spawn(type, sign, 0)
-	end, sequence(dir, hits, "idle", 6, dir, 3, "idle", 4, dir, 1), checks)
+	end, sequence(dir, hits, "idle", 6, dir, 3, "idle", 4, dir, 1), checks, { type = "empty", mode = "SingleZone" })
 end
 
 chargeScene("skeletonHeadlessChargesToAWall", "Skeleton2", 1, "right", 1, function(x)
@@ -155,7 +157,7 @@ end, sequence("right", 1, "left", 2, "idle", 4, "right", 1, "left", 1), {
 	[9] = function(things)
 		assertDead(things.backed, "the next hit")
 	end,
-})
+}, { type = "empty", mode = "SingleZone" })
 
 -- A Skeleton2 or Skeleton3 that comes with level 3 loses its head and
 -- charges the same way, once moved next to the player.

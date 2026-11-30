@@ -8,6 +8,7 @@ local player = fixtures.player
 local kit
 fixtures.scene({
 	name = "shrinePeaceHealsAndAddsHeart",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	radius = 8,
 	spawn = { "ShrineOfPeace", 1, 0 },
 	setup = function()

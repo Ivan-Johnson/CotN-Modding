@@ -363,7 +363,7 @@ meets it. A test plays one only when it asks for one.
 _Avoid_: Real level, procedural level
 
 **Empty level**:
-The **Level** a test plays unless it asks for a **Natural level**: zone 1's
+The **Level** a test plays unless it asks for a **Natural level**: the run's
 first floor, every tile the level border except the one under the player, and
 no **Entity** but the player and the items it holds.
 _Avoid_: Blank level, bedrock level

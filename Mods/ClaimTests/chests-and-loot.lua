@@ -302,6 +302,7 @@ for _, case in ipairs({
 	local enemy, armor, loss = case[1], case[2], case[3]
 	fixtures.scene({
 		name = "lootArmor" .. enemy .. (armor or "None"),
+		levelGen = { type = "empty", mode = "SingleZone" },
 		actions = fixtures.repeated("idle", 3),
 		setup = function()
 			if armor then
@@ -321,6 +322,7 @@ end
 -- Glass slippers break the first time you take damage.
 fixtures.scene({
 	name = "lootGlassSlippersBreak",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	actions = fixtures.repeated("idle", 3),
 	setup = function()
 		Inventory.grant("FeetGlassSlippers", fixtures.player())

@@ -197,9 +197,11 @@ local function runStep(step, attempt, next)
 	end)
 end
 
-local function sceneTest(name, steps)
+-- levelGen (optional) is the test's, as in api.lua; without it, the empty level.
+local function sceneTest(name, steps, levelGen)
 	testsApi.registerTest({
 		name = name,
+		levelGen = levelGen,
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)
@@ -460,7 +462,7 @@ sceneTest("weaponBloodHealsEveryTenKills", {
 			[20] = function() assert(health() == 8, "heal on the 20th kill, health " .. health()) end,
 		},
 	}),
-})
+}, { type = "empty", mode = "SingleZone" })
 
 -- Glass breaks the first time you take damage, leaving you without a weapon
 -- and a Glass Shard on the floor; stepping onto the shard picks it up.

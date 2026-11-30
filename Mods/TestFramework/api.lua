@@ -52,18 +52,18 @@ tests: queued via registerTest(), and run one at a time, each in a run of its
 own that the framework starts (Docs/Adr/0012). A test is a table:
   name (string, required) - unique id, prefixes this test's PASS/FAIL lines;
     registering the same name again replaces the earlier test
-  levelGen (table?)       - the run the test plays. Without it, the test plays
-    the empty level: zone 1's first floor, every tile LevelBorder but the
-    player's own Floor, no entity but the player and what it holds. Carve
-    floor with fixtures.openArena. Only that first level is empty: a later
-    one the test goes to is generated from FIXED_SEED. With
-    { type = "natural", ... }, it plays
-    the levels the game generates, from these fields:
+  levelGen (table?)       - the run the test plays. Without it, or with
+    { type = "empty", mode = ... }, the test plays the empty level: the
+    run's first floor, every tile LevelBorder but the player's own Floor, no
+    entity but the player and what it holds. mode is as below. Carve floor
+    with fixtures.openArena. Only that first level is empty: a later one the
+    test goes to is generated from FIXED_SEED. With
+    { type = "natural", ... }, it plays the levels the game generates, from
+    these fields:
       seed: the seed of every level, or function(options) returning one
         (default FIXED_SEED);
-      zone (default 1 in a single-zone run), floor (default 1): the level
-        the test starts on;
-      mode: "SingleZone" (default) or "AllZones";
+      zone (default 1), floor (default 1): the level the test starts on;
+      mode: "AllZones" (default) or "SingleZone";
       secretRoom: e.g. "TravelRune2", the secret room of the run's first
         level, which no later level then has;
       boss: a Boss.Type for every boss level;
@@ -118,6 +118,12 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
 ]]
 -- The character a test plays unless it names one.
 local DEFAULT_CHARACTER = "Cadence"
+
+-- The GameSession.Mode name a run plays: its levelGen's mode, or AllZones
+-- for a test with no levelGen or no mode.
+local function runMode(run)
+	return run and run.mode or "AllZones"
+end
 
 local tests = {}
 -- The running suite's remaining tests, as registered when it started;
@@ -227,6 +233,17 @@ local function observe(key, value)
 	print(string.format("[TestFramework] OBSERVED %s %s=%s", currentTest.name, key, tostring(value)))
 end
 
+-- Why an empty levelGen is malformed: a field other than type and mode, which
+-- only a natural levelGen reads. nil if it is well formed.
+local function emptyLevelGenExtra(levelGen)
+	for key in pairs(levelGen) do
+		if key ~= "type" and key ~= "mode" then
+			return "an empty levelGen takes only mode, not " .. tostring(key)
+		end
+	end
+	return nil
+end
+
 local function registerTest(test)
 	assert(type(test.name) == "string", "registerTest requires a name")
 	assert(
@@ -237,7 +254,13 @@ local function registerTest(test)
 	-- other tests from registering.
 	local expectFailType = type(test.expectFail)
 	local malformed = test.zone ~= nil and "zone is levelGen.zone now"
-		or test.levelGen ~= nil and test.levelGen.type ~= "natural" and 'levelGen.type must be "natural"'
+		or test.levelGen ~= nil
+			and test.levelGen.type ~= "natural"
+			and test.levelGen.type ~= "empty"
+			and 'levelGen.type must be "natural" or "empty"'
+		or test.levelGen ~= nil
+			and test.levelGen.type == "empty"
+			and emptyLevelGenExtra(test.levelGen)
 		or expectFailType ~= "nil"
 			and expectFailType ~= "boolean"
 			and expectFailType ~= "string"
@@ -309,7 +332,7 @@ TestFramework_startGameSession = Tick.delay(function()
 
 	sequenceSeen = nil
 	GameSession.start({
-		mode = GameSession.Mode[currentRun and currentRun.mode or "SingleZone"],
+		mode = GameSession.Mode[runMode(currentRun)],
 	})
 end)
 
@@ -437,7 +460,7 @@ event.levelGenerate.add("TestFrameworkConfigureLevel", {}, function(ev)
 	local run = currentRun or {}
 	local seed = run.seed or FIXED_SEED
 	options.seed = type(seed) == "function" and seed(options) or seed
-	local zone = run.zone or (run.mode ~= "AllZones" and 1 or nil)
+	local zone = run.zone or (runMode(run) == "SingleZone" and 1 or nil)
 	if zone then
 		options.zone = zone
 	end
@@ -733,16 +756,10 @@ local CHARACTER_RETRIES = 3
 -- listed.
 local EMPTY_SETTLE_TICKS = 3
 
--- Turns the loaded level into the empty level (see the levelGen field).
-local function emptyLevel()
+-- Deletes every entity but the player and what it holds, and returns how
+-- many it deleted.
+local function deleteAllButThePlayer()
 	local player = Player.getPlayerEntity(1)
-	local px, py = player.position.x, player.position.y
-	local x0, y0, width, height = Tile.getLevelBounds()
-	for y = y0, y0 + height - 1 do
-		for x = x0, x0 + width - 1 do
-			Tile.setType(x, y, (x == px and y == py) and "Floor" or "LevelBorder")
-		end
-	end
 	local doomed = {}
 	for entity in Entities.entitiesWithComponents({ "position" }) do
 		local held = entity.item and entity.item.holder == player.id
@@ -756,12 +773,26 @@ local function emptyLevel()
 			Object.delete(entity)
 		end
 	end
+	return #doomed
+end
+
+-- Turns the loaded level into the empty level (see the levelGen field).
+local function emptyLevel()
+	local player = Player.getPlayerEntity(1)
+	local px, py = player.position.x, player.position.y
+	local x0, y0, width, height = Tile.getLevelBounds()
+	for y = y0, y0 + height - 1 do
+		for x = x0, x0 + width - 1 do
+			Tile.setType(x, y, (x == px and y == py) and "Floor" or "LevelBorder")
+		end
+	end
+	deleteAllButThePlayer()
 end
 
 -- The level number a natural run's levelGen starts the test on.
 local function startLevel(run)
 	local floor = run.floor or 1
-	if run.mode == "AllZones" then
+	if runMode(run) == "AllZones" then
 		return 4 * ((run.zone or 1) - 1) + floor
 	end
 	return floor
@@ -772,6 +803,24 @@ local function startTest(test)
 	if not test.async then
 		runNextTest()
 	end
+end
+
+-- Starts test once the empty level holds only the player. An all-zones
+-- run's intro label, LabelFadingIntroductory, spawns after the level loads,
+-- so delete again whatever appeared while the deletions took effect.
+-- How many times startOnEmptyLevel deletes late entities before it starts
+-- the test anyway, whose own checks then see what is left.
+local EMPTY_RETRIES = 10
+
+local function startOnEmptyLevel(test, retries)
+	afterTicks(EMPTY_SETTLE_TICKS, function()
+		retries = retries or 0
+		if retries < EMPTY_RETRIES and deleteAllButThePlayer() > 0 then
+			startOnEmptyLevel(test, retries + 1)
+			return
+		end
+		startTest(test)
+	end)
 end
 
 event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequence = 1 }, function()
@@ -813,14 +862,12 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 	end
 	test.started = true
 	applyTempo(test)
-	if run then
+	if run and run.type == "natural" then
 		startTest(test)
 		return
 	end
 	emptyLevel()
-	afterTicks(EMPTY_SETTLE_TICKS, function()
-		startTest(test)
-	end)
+	startOnEmptyLevel(test)
 end)
 
 -- Ticks a new run must go without another level load before newRun calls

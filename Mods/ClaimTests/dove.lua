@@ -73,6 +73,7 @@ end
 testsApi.registerTest({
 	name = "doveStartingKit",
 	character = "Dove",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	onLoad = function()
 		assert(player().name == "Dove", "playing as " .. player().name)
 		assert(health() == 14 and player().health.maxHealth == 14, "14 health")
@@ -145,6 +146,7 @@ scene({
 -- Enemies still hurt Dove.
 scene({
 	name = "doveTakesDamage",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	setup = function()
 		fixtures.spawn("Skeleton", 2, 0)
 	end,
@@ -160,6 +162,7 @@ scene({
 -- walls, and still hurts Dove.
 scene({
 	name = "doveBombTeleports",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	setup = function()
 		Tile.setType(1, 1, "DirtWall")
 		return {
@@ -192,7 +195,7 @@ local function lockedStairs(character, opens)
 		name = "lockedStairs" .. character,
 		character = character,
 		-- The miniboss and the stairs it locks come from the generated level.
-		levelGen = { type = "natural" },
+		levelGen = { type = "natural", mode = "SingleZone" },
 		keepType = "Minotaur",
 		lateTicks = 2500,
 		setup = function()
@@ -230,6 +233,7 @@ lockedStairs("Cadence", false)
 testsApi.registerTest({
 	name = "doveRunHasNoBoss",
 	character = "Dove",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	noBeat = true,
 	async = true,
 	onLoad = function(_, finish)

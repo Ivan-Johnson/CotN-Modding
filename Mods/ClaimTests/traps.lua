@@ -214,7 +214,7 @@ end, {
 	function(state)
 		assert(health() == state.start - 8, "stepping back on hits again")
 	end,
-})
+}, false, { type = "empty", mode = "SingleZone" })
 
 -- The level's own spike traps hit the same as spawned ones.
 trapTest("trapsLevelSpikeHits", function()
@@ -233,7 +233,7 @@ end, {
 		assertAt(player(), 0, 7, "on the level's spike trap")
 		assert(health() == state.start - 4, "the level's spike trap costs 4, got " .. state.start - health())
 	end,
-}, false, { type = "natural" })
+}, false, { type = "natural", mode = "SingleZone" })
 
 -- Enemies take the same 4 each time they land on spikes. A Slime2 bounces
 -- between (3,2) and the spikes at (3,3) every other beat.
@@ -284,7 +284,7 @@ end, {
 	function(state)
 		assert(health() == state.start - 8, "the second hit costs 4 too; lost " .. state.start - health())
 	end,
-})
+}, false, { type = "empty", mode = "SingleZone" })
 
 local function bombGoneOff()
 	return not entityAt("BombLit", 1, 0)

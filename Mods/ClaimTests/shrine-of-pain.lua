@@ -53,6 +53,7 @@ fixtures.scene({
 -- Taking one item leaves the others.
 fixtures.scene({
 	name = "shrinePainDropsAreAllYours",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	radius = 8,
 	spawn = { "ShrineOfPain", 0, -1 },
 	setup = function(shrine)

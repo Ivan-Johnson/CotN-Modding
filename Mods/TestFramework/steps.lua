@@ -314,8 +314,8 @@ local function build(test, builder)
 	end
 
 	function s.level(levelGen)
-		if type(levelGen) ~= "table" or levelGen.type ~= "natural" then
-			error('s.level takes a levelGen of type "natural"', 2)
+		if type(levelGen) ~= "table" or (levelGen.type ~= "natural" and levelGen.type ~= "empty") then
+			error('s.level takes a levelGen of type "natural" or "empty"', 2)
 		end
 		test.levelGen = levelGen
 	end
@@ -328,7 +328,7 @@ local function build(test, builder)
 	building = false
 
 	return function(_, finish)
-		if not test.levelGen then
+		if not test.levelGen or test.levelGen.type == "empty" then
 			fixtures.openArena(ARENA_RADIUS)
 		end
 		runSteps(steps, finish)

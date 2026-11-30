@@ -12,7 +12,13 @@ local fixtures = require "TestFramework.fixtures"
 -- idles after the spawn would not move it.
 
 local function ghostScene(name, setup, actions, checks)
-	fixtures.scene({ name = name, setup = setup, actions = actions, checks = checks })
+	fixtures.scene({
+		name = name,
+		levelGen = { type = "empty", mode = "SingleZone" },
+		setup = setup,
+		actions = actions,
+		checks = checks,
+	})
 end
 
 local wallColumn = fixtures.wallColumn
@@ -316,6 +322,7 @@ end, { "right", "right", "right", "right", "right", "right", "right", "right", "
 -- player turns away, and dies to the turn back.
 testsApi.registerTest({
 	name = "naturalGhostFollowsTheRules",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	noBeat = true,
 	async = true,
 	onLoad = function(_, finish)

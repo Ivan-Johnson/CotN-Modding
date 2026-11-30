@@ -30,6 +30,7 @@ for use = 1, USES do
 end
 fixtures.scene({
 	name = "shrineChancePriceDoubles",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	radius = 8,
 	spawn = { "ShrineOfChance", 1, 0 },
 	setup = function()

@@ -65,6 +65,7 @@ local function controlsScene(name, setup, actions, checks, arenaRadius)
 	end
 	fixtures.scene({
 		name = name,
+		levelGen = { type = "empty", mode = "SingleZone" },
 		radius = arenaRadius,
 		prepare = function()
 			fixtures.spawn("Slime", 0, -1)

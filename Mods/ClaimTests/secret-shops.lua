@@ -20,7 +20,7 @@ local sequence
 
 -- A single-zone levelGen with the given room on level 1.
 local function roomLevel(kind)
-	return { type = "natural", secretRoom = "TravelRune" .. kind }
+	return { type = "natural", mode = "SingleZone", secretRoom = "TravelRune" .. kind }
 end
 
 -- Starts a run from levelGen and calls andThen once its first level has
@@ -174,6 +174,7 @@ testsApi.registerTest({
 -- odds.
 testsApi.registerTest({
 	name = "secretShopsSingleZoneOdds",
+	levelGen = { type = "empty", mode = "SingleZone" },
 	async = true,
 	timeoutTicks = 400000,
 	onLoad = function(_, finish)
@@ -183,7 +184,7 @@ testsApi.registerTest({
 		local perFloor = { 0, 0, 0 }
 		local kindFloors = {}
 		local function options()
-			return { type = "natural", zone = done % 5 + 1 }
+			return { type = "natural", zone = done % 5 + 1, mode = "SingleZone" }
 		end
 		local function check()
 			local seen = {}

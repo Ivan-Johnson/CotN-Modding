@@ -13,7 +13,7 @@ local fixtures = require "TestFramework.fixtures"
 
 local player = fixtures.player
 
-local CONJURER_LEVEL = { type = "natural", secretRoom = "TravelRune6" }
+local CONJURER_LEVEL = { type = "natural", secretRoom = "TravelRune6", mode = "SingleZone" }
 
 local function findKeeper()
 	for entity in Entities.entitiesWithComponents({ "secretShopkeeper" }) do

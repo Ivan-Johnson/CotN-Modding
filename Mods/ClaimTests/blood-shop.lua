@@ -69,9 +69,11 @@ end
 -- him beside the player if he is diagonal to them, or else an idle; each turn
 -- is logged in shop.log.
 local function bloodShopScene(name, prepare, actions, checks)
+	local levelGen = bloodShopLevel()
+	levelGen.mode = "SingleZone"
 	testsApi.registerTest({
 		name = name,
-		levelGen = bloodShopLevel(),
+		levelGen = levelGen,
 		async = true,
 		noBeat = true,
 		timeoutTicks = 30000,

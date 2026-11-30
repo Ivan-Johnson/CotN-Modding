@@ -8,6 +8,7 @@ for _, case in ipairs({ { "Full", 1, 12, true }, { "Hurt", 1, 4, false }, { "Far
 	local name, x, startHealth, activates = case[1], case[2], case[3], case[4]
 	fixtures.scene({
 		name = "shrineFeast" .. name,
+		levelGen = { type = "empty", mode = "SingleZone" },
 		radius = 8,
 		spawn = { "Sync_ShrineOfFeast", x, 0 },
 		setup = function()

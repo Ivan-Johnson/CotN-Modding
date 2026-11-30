@@ -19,6 +19,7 @@ end
 
 -- A Slime never moves or attacks, even with the player next to it.
 scene("slimeGreenNeverActs", function(s)
+	s.level({ type = "empty", mode = "SingleZone" })
 	local around = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
 	local slimes = {}
 	for index, position in ipairs(around) do
@@ -167,6 +168,7 @@ end)
 -- A Slime2 whose next move is onto the player hits for 2 on its beats instead,
 -- and moves on once the player leaves.
 scene("slimeBlueHitsThePlayerInItsPath", function(s)
+	s.level({ type = "empty", mode = "SingleZone" })
 	local slime = s.spawn("Slime2", 0, -1)
 	s.player.idle(3)
 	s.expect(slime, { position = { 0, -1 } })
@@ -181,6 +183,7 @@ end)
 -- A Slime3 whose next step is onto the player hits for 1, every second beat
 -- although it moves every beat.
 scene("slimeOrangeHitsThePlayerInItsPath", function(s)
+	s.level({ type = "empty", mode = "SingleZone" })
 	local slime = s.spawn("Slime3", -1, 0)
 	s.player.idle(2)
 	s.expect(slime, { position = { -1, 0 } })
@@ -192,6 +195,7 @@ end)
 local OFF_LOOP = { Blue = { type = "Slime2", start = { 1, 0 } }, Orange = { type = "Slime3", start = { -2, -1 } } }
 for caseName, case in pairs(OFF_LOOP) do
 	scene("slime" .. caseName .. "OffItsLoopIsSafe", function(s)
+		s.level({ type = "empty", mode = "SingleZone" })
 		s.spawn(case.type, unpack(case.start))
 		s.player.idle(8)
 		s.expect(s.player, { health = 12 })
@@ -210,7 +214,7 @@ local NATURAL = {
 }
 for caseName, case in pairs(NATURAL) do
 	scene("slimeNatural" .. caseName, function(s)
-		s.level({ type = "natural", floor = case.floor })
+		s.level({ type = "natural", floor = case.floor, mode = "SingleZone" })
 		local slime = s.find(case.type, unpack(case.start))
 		s.later(fixtures).removeEnemies(slime)
 		eachIdle(s, slime, "position", case.path)

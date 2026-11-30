@@ -35,7 +35,14 @@ local function multiplier()
 end
 
 local function digTest(name, setup, actions, checks)
-	fixtures.scene({ name = name, radius = 8, setup = setup, actions = actions, checks = checks })
+	fixtures.scene({
+		name = name,
+		levelGen = { type = "empty", mode = "SingleZone" },
+		radius = 8,
+		setup = setup,
+		actions = actions,
+		checks = checks,
+	})
 end
 
 -- Runs one bump per trial against a wall on the tile to the right, with the

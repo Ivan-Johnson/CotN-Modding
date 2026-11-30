@@ -16,7 +16,7 @@ end
 
 -- The fixed seed does not fix the level's secret room, so a test's levelGen
 -- forces the Transmogrifier's room onto the first floor.
-local ROOM_LEVEL = { type = "natural", secretRoom = "TravelRune1" }
+local ROOM_LEVEL = { type = "natural", secretRoom = "TravelRune1", mode = "SingleZone" }
 
 local function findKeeper()
 	for entity in Entities.entitiesWithComponents({ "secretShopkeeper" }) do
@@ -275,7 +275,7 @@ testsApi.registerTest({
 for zone = 1, 5 do
 	testsApi.registerTest({
 		name = "transmogrifierPriceZone" .. zone,
-		levelGen = { type = "natural", zone = zone, secretRoom = "TravelRune1" },
+		levelGen = { type = "natural", zone = zone, secretRoom = "TravelRune1", mode = "SingleZone" },
 		async = true,
 		noBeat = true,
 		onLoad = function(_, finish)
