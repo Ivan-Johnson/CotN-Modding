@@ -19,13 +19,14 @@ end
 
 -- A Slime never moves or attacks, even with the player next to it.
 scene("slimeGreenNeverActs", function(s)
-	local around = {}
-	for _, offset in ipairs({ { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }) do
-		around[#around + 1] = { s.spawn("Slime", offset[1], offset[2]), offset }
+	local around = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
+	local slimes = {}
+	for index, position in ipairs(around) do
+		slimes[index] = s.spawn("Slime", unpack(position))
 	end
 	s.player.idle(8)
-	for _, slime in ipairs(around) do
-		s.expect(slime[1], { position = slime[2] })
+	for index, position in ipairs(around) do
+		s.expect(slimes[index], { position = position })
 	end
 	s.expect(s.player, { health = 12 })
 end)
