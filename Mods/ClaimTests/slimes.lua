@@ -113,7 +113,7 @@ local START_CASES = {
 for caseName, case in pairs(START_CASES) do
 	scene("slimeStartAvoids" .. caseName, function(s)
 		s.later(Tile).setType(case.wall[1], case.wall[2], "StoneWall")
-		local slime = s.spawn(case.type, case.start[1], case.start[2])
+		local slime = s.spawn(case.type, unpack(case.start))
 		eachIdle(s, slime, "position", case.path)
 	end)
 end
@@ -128,7 +128,7 @@ for caseName, case in pairs(BOXED_CASES) do
 		for _, wall in ipairs(case.walls) do
 			s.later(Tile).setType(wall[1], wall[2], "StoneWall")
 		end
-		local slime = s.spawn(case.type, case.start[1], case.start[2])
+		local slime = s.spawn(case.type, unpack(case.start))
 		s.player.idle(4)
 		s.expect(slime, { position = case.start })
 	end)
@@ -191,7 +191,7 @@ end)
 local OFF_LOOP = { Blue = { type = "Slime2", start = { 1, 0 } }, Orange = { type = "Slime3", start = { -2, -1 } } }
 for caseName, case in pairs(OFF_LOOP) do
 	scene("slime" .. caseName .. "OffItsLoopIsSafe", function(s)
-		s.spawn(case.type, case.start[1], case.start[2])
+		s.spawn(case.type, unpack(case.start))
 		s.player.idle(8)
 		s.expect(s.player, { health = 12 })
 	end)
@@ -210,7 +210,7 @@ local NATURAL = {
 for caseName, case in pairs(NATURAL) do
 	scene("slimeNatural" .. caseName, function(s)
 		s.level({ type = "natural", floor = case.floor })
-		local slime = s.find(case.type, case.start[1], case.start[2])
+		local slime = s.find(case.type, unpack(case.start))
 		s.later(fixtures).removeEnemies(slime)
 		eachIdle(s, slime, "position", case.path)
 	end)
