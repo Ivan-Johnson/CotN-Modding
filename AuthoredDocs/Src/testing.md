@@ -145,9 +145,9 @@ it as a regression test with real assertions.
   beatmap before each input and starts over at a later beat when it is
   behind before the first. Before playing one, wait for the player's
   `rhythmLeniency.remainingTurns` to reach 0, as well as its invincibility.
-  Its offsets are in music time. A travel rune's fuse is too, so it measures
-  the same at any tempo (`timingTravelRuneFuse*`); until a timing is shown
-  to hold at the default tempo, give the test `tempo = 1`.
+  The game's delays, such as a trap's fuse, speed up with the music, so a
+  timeline plays at the default tempo; the stairs' descent only partly
+  does, so a test of how long it lasts needs `tempo = 1`.
   `Mods/ClaimTests/sub-beat-timing.lua` is a worked example.
   Name such tests with letters, digits and `_` only: the runner reads a
   test's name up to the first other character, so names that differ only
@@ -171,8 +171,9 @@ missing in no-beat mode so far turned out to land at a different time.
   costs nothing. The game sets that invincibility a tick after `onLoad`, so
   clearing it there does nothing; idle until
   `invincibility.remainingTurns` is 0, as `Mods/ClaimTests/traps.lua` does.
-* **Delays run in real time.** An effect that lands a moment after the action
-  that caused it lands with or without another input, as
+* **Delays run in real time,** which is the music's time at its normal
+  speed. An effect that lands a moment after the action that caused it
+  lands with or without another input, as
   `necro.game.system.Delay` describes its timed delays. A trap's effect
   (spikes, confusion, teleport, scatter, a bomb trap's bomb) lands after its
   fuse ([sub-beat-timing.md](./sub-beat-timing.md#trap-fuses)), 100 to 300

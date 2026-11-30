@@ -248,21 +248,24 @@ end)
 
 --[[
 Plays steps at fixed times around a beat, for timing finer than a beat (a
-trap's fuse, the stairs' descent). It picks a beat B at least a second away;
-each step is { t, action }, run at music time B + t: action is an api.play
-name to send, or a function to call. Meanwhile it records, every tick, each
-change of watch (a table of name = function returning a value) and each
-missed beat, as { key, value, at } with at in seconds from B and key
-"missedBeat" for a missed beat. It ends at B + seconds, or when the level
-changes (recorded under key "level"): the music, and so its time, restarts
-on a new level. Then it calls done(events, lastAt), where lastAt is the last
-time seen on the starting level. Steps must be in time order. Its offsets
-are in music time, as is a travel rune's fuse (timingTravelRuneFuse*); a
-test timing a delay not yet shown to be needs tempo = 1.
+trap's fuse, the stairs' descent). It picks a beat B at least a second away
+and calls steps(interval), with interval the seconds between beats, so that
+offsets can count in beats. It returns the steps, in time order, each
+{ t, action }, run at music time B + t: action is an api.play name to send,
+or a function to call. Meanwhile it records, every tick, each change of
+watch (a table of name = function returning a value) and each missed beat,
+as { key, value, at, since } with at in seconds from B and key "missedBeat"
+for a missed beat: it happened after since, the time of the tick before,
+and by at, so a slow tick widens that span. It ends at B + seconds, or
+when the level changes (recorded under key "level"): the music, and so its
+time, restarts on a new level. Then it calls done(events, lastAt), where
+lastAt is the last time seen on the starting level. Its offsets are in
+music time, which a test's tempo speeds up together with the game's own
+delays, such as a trap's fuse.
 
 The game judges an input against its beatmap, not the music time. The
-beatmap skips a beat no one pressed for about 0.31 s after it, but at times
-it falls a beat or two behind the music for a while, and an input then
+beatmap skips a beat no one pressed about 0.6 of a beat after it, but at
+times it falls a beat or two behind the music for a while, and an input then
 counts for a beat long gone. So each input step first checks that the
 beatmap has kept up; if not, before the first step the timeline starts
 over at a later beat, and after it the test fails.
@@ -273,8 +276,9 @@ local function timeline(steps, watch, seconds, done, attempt)
 	attempt = attempt or 1
 	testsApi.atBeat(-1, function(beat, interval)
 		local events = {}
-		local function record(key, value)
-			events[#events + 1] = { key = key, value = value, at = Music.getMusicTime() - beat }
+		local plan = steps(interval)
+		local function record(key, value, since)
+			events[#events + 1] = { key = key, value = value, at = Music.getMusicTime() - beat, since = since }
 		end
 		local last = {}
 		for key, probe in pairs(watch) do
@@ -284,7 +288,7 @@ local function timeline(steps, watch, seconds, done, attempt)
 		local lastAt = Music.getMusicTime() - beat
 		local abandoned = false
 		-- Kept up: the beatmap's next beat is less than 0.75 of a beat behind the
-		-- music, well past the skip at about 0.31 s. A level about to end, as on
+		-- music, past the skip at about 0.6 of a beat. A level about to end, as on
 		-- the stairs, already has the next level's beatmap; that one is not
 		-- checked.
 		local beatmap = Beatmap.getPrimary()
@@ -296,7 +300,7 @@ local function timeline(steps, watch, seconds, done, attempt)
 			return behind > 0.75 * interval and behind
 		end
 		local function runStep(index)
-			local step = steps[index]
+			local step = plan[index]
 			if not step then
 				return
 			end
@@ -329,23 +333,24 @@ local function timeline(steps, watch, seconds, done, attempt)
 		end
 		runStep(1)
 		onMissedBeat = function()
-			record("missedBeat", true)
+			record("missedBeat", true, lastAt)
 		end
 		local function poll()
 			if abandoned then
 				return
 			end
 			if CurrentLevel.getNumber() ~= level then
-				record("level", CurrentLevel.getNumber())
+				record("level", CurrentLevel.getNumber(), lastAt)
 				onMissedBeat = nil
 				done(events, lastAt)
 				return
 			end
+			local since = lastAt
 			lastAt = Music.getMusicTime() - beat
 			for key, probe in pairs(watch) do
 				local value = probe()
 				if value ~= last[key] then
-					record(key, value)
+					record(key, value, since)
 					last[key] = value
 				end
 			end
