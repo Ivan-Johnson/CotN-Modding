@@ -1,46 +1,37 @@
-# Issue tracker: GitHub
+# Issue tracker: Motions into the Trusted system
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
-
-## Conventions
-
-* **Create an issue**: `gh issue create --title "..." --body "..." --label <foo> --label <bar> --parent <number>`. Use a heredoc for multi-line bodies.
-* **Read an issue**: If you need information about a ticket, use `gh issue view <number>`. For example, `gh issue view <n> --json parent --jq .parent`. Comments and other issue attributes work similarly.
-* **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-* **List what to work next**: `gh issue list --state open --label priority:now --label ready-for-agent` — the quick filter that cuts the `priority:now` label (see `triage-labels.md`) against readiness, ignoring the rest of the backlog.
-* **Comment on an issue**: `gh issue comment <number> --body "..."`
-* **Edit an issue**: `gh issue edit <number> --add-label "..."` / `--add-blocked-by ...` / etc.
-* **Close**: `gh issue close <number> --comment "..."`
-
-Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
-
-## Pull requests as a triage surface
-
-**PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
-
-When set to `yes`, PRs run through the same labels and states as issues, using the `gh pr` equivalents:
-
-* **Read a PR**: `gh pr view <number> --comments` and `gh pr diff <number>` for the diff.
-* **List external PRs for triage**: `gh pr list --state open --json number,title,body,labels,author,authorAssociation,comments` then keep only `authorAssociation` of `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, or `NONE` (drop `OWNER`/`MEMBER`/`COLLABORATOR`).
-* **Comment / label / close**: `gh pr comment`, `gh pr edit --add-label`/`--remove-label`, `gh pr close`.
-
-GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
+For agent skills that publish, fetch or work tickets. Docket's own work is tracked as tasks in the
+Trusted system, the human's own Taskwarrior; the `itj-gtd` skill describes it. An agent reads it but
+never writes it: it asks for a change by filing a Motion, which the human approves or rejects in the
+TUI, and closes a task with a commit trailer, which the human's push carries out.
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue.
+File a Motion that adds the task, with words as `task add` takes them: `itj-docket move --reason
+"..." -- add <description> +docket`. Put a multi-line body in `--reason`. Give `effort:` and
+`unblocks:` when you know them, `depends:<uuid>,...` for the tasks that must finish first, and a
+`--annotation` option for each note the new task should carry, such as a finding. One Motion per
+ticket.
 
 ## When a skill says "fetch the relevant ticket"
 
-Run `gh issue view <number> --comments`.
+Read the task, with its annotations, from the Trusted system as `itj-gtd` says; a ticket is named by
+its task's UUID.
 
-## Wayfinding operations
+## Closing, editing and blocking
 
-Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
+File a Motion for each change, as `task` takes it: `modify <uuid> <word>...`, `annotate <uuid>
+<text>` or `done <uuid>`. One `modify` Motion may carry several words, such as `project:home +bills
+depends:<uuid>`, and the human approves or rejects them together. `itj-docket move --help` lists the
+words.
 
-* **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
-* **Child ticket**: an issue linked to the map as a GitHub sub-issue (`gh issue create ... --parent 123`). Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
-* **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only, the live gate). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
-* **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
-* **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
-* **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+To close a task, end the commit that finishes it with an `ITJ-GTD: <uuid>` trailer, using the task's
+full UUID from the Trusted system, one trailer per task. The commit that finishes a parent's last
+blocker carries the parent's trailer too: a parent never completes on its own. When the human pushes
+`mainline` to a named remote, the push hook completes the named tasks in dependency order. The hook
+refuses every push from the agent sandbox, so the push is the human's. File a `done` Motion only for
+a task whose work lands without a commit.
+
+## Pull requests as a triage surface
+
+**PRs as a request surface: no.** _(`/triage` reads this flag.)_
