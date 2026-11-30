@@ -202,20 +202,16 @@ end
 -- Slimes and Slime2s, and level 3 this Slime3; each is on floor, not in water,
 -- which slows a slime, and its loop is clear of traps.
 local NATURAL = {
-	Green = { floor = 1, type = "Slime", start = { 0, 10 }, path = { { 0, 0 }, { 0, 0 }, { 0, 0 } } },
-	BlueAbove = { floor = 1, type = "Slime2", start = { 1, -7 }, path = { { 0, 1 }, { 0, 1 }, { 0, 0 } } },
-	BlueRight = { floor = 1, type = "Slime2", start = { 6, 4 }, path = { { 0, 1 }, { 0, 1 }, { 0, 0 } } },
-	Orange = { floor = 3, type = "Slime3", start = { 3, 13 }, path = { { 1, 0 }, { 1, 1 }, { 0, 1 } } },
+	Green = { floor = 1, type = "Slime", start = { 0, 10 }, path = { { 0, 10 }, { 0, 10 }, { 0, 10 } } },
+	BlueAbove = { floor = 1, type = "Slime2", start = { 1, -7 }, path = { { 1, -6 }, { 1, -6 }, { 1, -7 } } },
+	BlueRight = { floor = 1, type = "Slime2", start = { 6, 4 }, path = { { 6, 5 }, { 6, 5 }, { 6, 4 } } },
+	Orange = { floor = 3, type = "Slime3", start = { 3, 13 }, path = { { 4, 13 }, { 4, 14 }, { 3, 14 } } },
 }
 for caseName, case in pairs(NATURAL) do
-	local x, y = case.start[1], case.start[2]
 	scene("slimeNatural" .. caseName, function(s)
 		s.level({ type = "natural", floor = case.floor })
-		local slime = s.find(case.type, x, y)
+		local slime = s.find(case.type, case.start[1], case.start[2])
 		s.later(fixtures).removeEnemies(slime)
-		for _, offset in ipairs(case.path) do
-			s.player.idle()
-			s.expect(slime, { position = { x + offset[1], y + offset[2] } })
-		end
+		eachIdle(s, slime, "position", case.path)
 	end)
 end
