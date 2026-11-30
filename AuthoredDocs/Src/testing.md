@@ -113,6 +113,10 @@ it as a regression test with real assertions.
   (`nix run .#itj-impure-tests -- --small-samples`), so that the change
   still exercises the survey code without waiting minutes for it.
   `fixtures.zoneCensus` and `fixtures.assertAllPresent` do this themselves.
+  A survey test too slow to run even at its full sample with its file is
+  registered with `byNameOnly = true`: no file, mod or full run includes it,
+  only `test-harness run <its name>`. Run it by name after changing its page
+  or the harness.
 * To check what a zone's levels hold, survey them with `fixtures.zoneCensus`,
   which generates the same set of seeded levels every time.
 * Played to the beat, `api.play` holds each input until the next beat is

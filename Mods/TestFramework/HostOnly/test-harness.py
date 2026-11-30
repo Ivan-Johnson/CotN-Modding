@@ -25,7 +25,8 @@ SELECTOR is a test's name, a mod's name (every test it registers), a test
 file's basename (`weapons.lua`), or MOD#STEM for one file of one mod
 (`ClaimTests#skeletons`). With several, every test any of them selects runs,
 in registration order; one that selects nothing fails the run. With none, or
---all, every registered test runs.
+--all, every registered test runs, except one registered with byNameOnly,
+which runs only when a SELECTOR is its name.
 
 On SIGINT, SIGTERM or SIGHUP it stops the suite, then exits. If it dies
 without doing so, e.g. of SIGKILL, the mod stops the suite once the

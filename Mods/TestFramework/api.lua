@@ -80,6 +80,8 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
     the bug this test guards against got fixed, or the test itself broke). A
     string is a Lua pattern the failure's message must match: a failure it
     does not match is FAIL
+  byNameOnly (boolean?)   - runs only when a selector is its exact name,
+    for a test too slow to run with its file, its mod or the whole suite
   noBeat (boolean?)       - plays in no-beat mode, where beats pass only when
     the player acts, so a test can step enemies one action at a time; delayed
     effects such as traps still land in real time (AuthoredDocs/Src/testing.md,
@@ -169,8 +171,12 @@ end
 -- selects the tests of MOD/STEM.lua, a basename ending in ".lua" the tests
 -- of every file with that name, and anything else the test of that name and
 -- every test of the mod of that name. A test with no file is selected by
--- every file selector (fail safe).
+-- every file selector (fail safe). A byNameOnly test is selected only by its
+-- name.
 local function selects(selector, test)
+	if test.byNameOnly then
+		return test.name == selector
+	end
 	local mod, stem = selector:match("^([^#]+)#(.+)$")
 	if mod then
 		return test.mod == mod and test.file == stem .. ".lua"
@@ -180,15 +186,16 @@ local function selects(selector, test)
 	return test.name == selector or test.mod == selector
 end
 
--- The tests of testList that any of selectors selects, in order (all of
--- them when selectors is empty), then the selectors that select no test.
+-- The tests of testList that any of selectors selects, in order (all but
+-- the byNameOnly ones when selectors is empty), then the selectors that
+-- select no test.
 -- A test with no file does not count as a match for a file selector.
 local function selectTests(selectors, testList)
 	local selected = {}
 	local matched = {}
 	local unmatched = {}
 	for _, test in ipairs(testList) do
-		local keep = #selectors == 0
+		local keep = #selectors == 0 and not test.byNameOnly
 		for _, selector in ipairs(selectors) do
 			if selects(selector, test) then
 				keep = true

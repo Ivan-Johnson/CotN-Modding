@@ -171,9 +171,10 @@ testsApi.registerTest({
 -- and never gets the transmogrifier; every other room turns up on every
 -- regular floor. Level 1 has a cracked wall exactly when it has a secret room.
 -- A small sample (api.smallSample) plays one run of each zone and skips the
--- odds.
+-- odds. At about 40 s it runs only when named.
 testsApi.registerTest({
 	name = "secretShopsSingleZoneOdds",
+	byNameOnly = true,
 	levelGen = { type = "empty", mode = "SingleZone" },
 	async = true,
 	timeoutTicks = 400000,

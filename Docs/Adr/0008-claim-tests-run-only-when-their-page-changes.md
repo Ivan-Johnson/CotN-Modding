@@ -48,3 +48,7 @@ on most commits and pushes.
 * A game update changes no path in the repo, so it triggers no claim test.
   After an update, force a full run: `nix run .#itj-impure-tests` with no
   arguments.
+* Amended later: a test registered with `byNameOnly`, such as
+  `secretShopsSingleZoneOdds` at about 40 s, is the one exception to the
+  rules above. No automatic or full run includes it, so a change to its
+  page or the harness does not run it; run it by name.

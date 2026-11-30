@@ -239,7 +239,8 @@ api.registerTest({
 		local a = { name = "a", mod = "Alpha", file = "a-tests.lua" }
 		local b = { name = "b", mod = "Beta", file = "b-tests.lua" }
 		local untagged = { name = "untagged" }
-		local testList = { a, b, untagged }
+		local slow = { name = "slow", mod = "Alpha", file = "a-tests.lua", byNameOnly = true }
+		local testList = { a, b, untagged, slow }
 		local function names(selectors)
 			local selected, unmatched = api.selectTests(selectors, testList)
 			local result = {}
@@ -262,6 +263,9 @@ api.registerTest({
 		check({ "nobody" }, " | nobody")
 		-- An untagged test alone does not satisfy a file selector.
 		check({ "c-tests.lua" }, "untagged | c-tests.lua")
+		-- A byNameOnly test runs only when named.
+		check({ "slow" }, "slow | ")
+		check({ "a", "slow" }, "a slow | ")
 	end,
 })
 
