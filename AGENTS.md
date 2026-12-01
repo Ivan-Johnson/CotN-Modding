@@ -80,12 +80,14 @@ in no-beat mode, read its "No-beat mode" section before concluding so. Why: `Doc
 
 ### Issue tracker
 
-Issues live in GitHub Issues for `Ivan-Johnson/CotN-Modding`, via `gh`. See
-`Docs/Agents/issue-tracker.md`.
+Issues live as tasks in the Trusted system, the human's Taskwarrior; new ones
+are tagged `+cotn_modding`. An agent reads them but never writes them. For each
+change, it files a Motion with `itj-docket move`, which the human approves or
+rejects. See `Docs/Agents/issue-tracker.md`.
 
-**Implementing an issue:** end the commit message with `Closes #<n>` (on the
-last commit if there are several), one keyword per issue on its own line, so
-the push closes it; don't close it by hand.
+**Implementing an issue:** end the commit that finishes it with an
+`ITJ-GTD: <full uuid>` trailer, one per task, so the human's push completes
+it; don't file a `done` Motion for it.
 
 ### Triage labels
 

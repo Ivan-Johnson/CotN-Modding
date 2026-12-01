@@ -1,6 +1,6 @@
 # Issue tracker: Motions into the Trusted system
 
-For agent skills that publish, fetch or work tickets. Docket's own work is tracked as tasks in the
+For agent skills that publish, fetch or work tickets. This repo's work is tracked as tasks in the
 Trusted system, the human's own Taskwarrior; the `itj-gtd` skill describes it. An agent reads it but
 never writes it: it asks for a change by filing a Motion, which the human approves or rejects in the
 TUI, and closes a task with a commit trailer, which the human's push carries out.
@@ -8,7 +8,7 @@ TUI, and closes a task with a commit trailer, which the human's push carries out
 ## When a skill says "publish to the issue tracker"
 
 File a Motion that adds the task, with words as `task add` takes them: `itj-docket move --reason
-"..." -- add <description> +docket`. Put a multi-line body in `--reason`. Give `effort:` and
+"..." -- add <description> +cotn_modding`. Put a multi-line body in `--reason`. Give `effort:` and
 `unblocks:` when you know them, `depends:<uuid>,...` for the tasks that must finish first, and a
 `--annotation` option for each note the new task should carry, such as a finding. One Motion per
 ticket.
