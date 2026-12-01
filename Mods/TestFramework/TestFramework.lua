@@ -371,6 +371,23 @@ api.registerTest({
 	end,
 })
 
+-- newRun calls back on its own run's first level, even when the test left a
+-- level change pending, whose level loads before that run starts.
+api.registerTest({
+	name = "newRunWaitsOutAPendingLevelChange",
+	async = true,
+	onLoad = function(_, finish)
+		GameSession.goToLevel(2)
+		assert(GameSession.hasPendingTransition(), "the level change left nothing pending")
+		api.newRun({ type = "natural", seed = OTHER_SEED }, function()
+			assert(CurrentLevel.getSeed() == OTHER_SEED, "the run came from seed " .. CurrentLevel.getSeed())
+			assert(CurrentLevel.getNumber() == 1, "on level " .. CurrentLevel.getNumber())
+			assert(not GameSession.hasPendingTransition(), "a transition is still pending")
+			finish()
+		end)
+	end,
+})
+
 -- registerTest tags each test with the file that called it, and a file
 -- selection keeps the tests of its files. Tests registered in a loop share the
 -- tag of the file whose loop made them.

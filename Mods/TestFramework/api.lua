@@ -329,6 +329,10 @@ local currentRun = nil
 local sequenceSeen = nil
 -- Level loads since this module loaded, counted by TestFrameworkRunOnLoad.
 local levelLoads = 0
+-- levelLoads when the game last accepted a run start, a test's own or
+-- newRun's, so that the next load is that run's first level. newRun clears it
+-- until its own start is accepted.
+local runStartLoads = nil
 
 -- Turns every extra mode off, so a test's mode does not outlive it.
 local function extraModesOff()
@@ -369,6 +373,9 @@ TestFramework_startGameSession = Tick.delay(function()
 	-- level and player. A refused start fails the test on the next tick.
 	if currentTest then
 		currentTest.runStart = started and "accepted" or "refused"
+	end
+	if started then
+		runStartLoads = levelLoads
 	end
 end)
 
@@ -915,18 +922,14 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 	end)
 end)
 
--- Ticks a new run must go without another level load before newRun calls
--- back: an input right after a load can be lost, and a second load would
--- undo the test's setup.
-local NEW_RUN_SETTLE_TICKS = 100
-
 --[[
 Starts a new run from levelGen, a natural levelGen (see the test table) that
 starts on floor 1, in place of the run the test plays, and calls andThen()
-once its first level has loaded and settled. Use it for a test that plays
-several runs, such as a zone census, each from a seed of its own: such a
-test takes them from fixtures.seedRange or names them, and a natural test
-that passes its onLoad's seed replays its own run. levelGen applies until the test ends or calls newRun again.
+once its first level has loaded and no transition is pending. Use it for a
+test that plays several runs, such as a zone census, each from a seed of its
+own: such a test takes them from fixtures.seedRange or names them, and a
+natural test that passes its onLoad's seed replays its own run. levelGen
+applies until the test ends or calls newRun again.
 ]]
 local function newRun(levelGen, andThen)
 	assert(currentTest and currentTest.started, "newRun may only be called from a running test")
@@ -934,21 +937,18 @@ local function newRun(levelGen, andThen)
 	assert(isInteger(levelGen.seed), "newRun takes a run seed, levelGen.seed: give each run its own")
 	assert((levelGen.floor or 1) == 1, "newRun starts on floor 1")
 	currentRun = levelGen
-	local loadsBefore = levelLoads
+	-- The test may have left a level change pending, and its level loads
+	-- before this run starts; so count only a load after the game accepts
+	-- this run's start.
+	runStartLoads = nil
 	startWhenIdle = true
 	local function poll()
-		if levelLoads == loadsBefore or CurrentLevel.isLoading() then
+		if not runStartLoads or levelLoads == runStartLoads or CurrentLevel.isLoading()
+			or GameSession.hasPendingTransition() then
 			afterTicks(10, poll)
 			return
 		end
-		local loadsSeen = levelLoads
-		afterTicks(NEW_RUN_SETTLE_TICKS, function()
-			if levelLoads ~= loadsSeen then
-				poll()
-				return
-			end
-			andThen()
-		end)
+		andThen()
 	end
 	afterTicks(10, poll)
 end
