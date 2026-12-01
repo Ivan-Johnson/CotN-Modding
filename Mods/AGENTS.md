@@ -25,7 +25,8 @@ do not: each group's role and what it is coupled to.
   0014),
   `fixtures.lua` the shared helpers, and `TestFramework.lua` the framework's
   self-tests. No suite starts on load; `HostOnly/test-harness.py`, the
-  `test-harness` CLI, starts one.
+  `test-harness` CLI, starts one. Before adding or changing a test framework
+  API, find the feature it should copy, pytest's first (ADR 0015).
 * `IpcFramework/`: the channels between a mod and a program on the host
   (ADR 0010). `ipc.lua` is the mod's side and documents the format;
   `HostOnly/ipc_client.py` is the host's side, which `test-harness` uses.

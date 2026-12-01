@@ -79,7 +79,9 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
     without failing is logged as XPASS (an anomaly worth investigating: either
     the bug this test guards against got fixed, or the test itself broke). A
     string is a Lua pattern the failure's message must match: a failure it
-    does not match is FAIL
+    does not match is FAIL. Copies pytest's xfail(strict=True); a Lua error
+    has no type for raises= to narrow by, so the string matches the message,
+    as pytest.raises's match= does
   noBeat (boolean?)       - plays in no-beat mode, where beats pass only when
     the player acts, so a test can step enemies one action at a time; delayed
     effects such as traps still land in real time (AuthoredDocs/Src/testing.md,

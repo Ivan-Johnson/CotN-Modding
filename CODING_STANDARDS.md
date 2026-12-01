@@ -20,6 +20,14 @@ check can enforce become checks instead.
 * `test-html-to-docs.bash` generates its fixtures rather than committing them.
   Each new behavior adds a case that fails without it.
 
+## Mods
+
+* Each test framework API that a change adds or alters, in its Lua contract
+  or the `test-harness` CLI, copies a test framework's feature (pytest by
+  default), and its doc comment names that feature. One that departs from
+  its model, or that no framework has, comes with an ADR saying why (ADR
+  0015).
+
 ## AuthoredDocs
 
 * Each assertion in `check-docs.bash` is paired with a guard against passing
