@@ -53,6 +53,11 @@ api.registerTest({
 })
 
 -- Asserts that no entity is left but the player and what it holds.
+-- Fails unless the run is in the mode GameSession.Mode names id.
+local function assertMode(id)
+	assert(GameSession.getCurrentModeID() == id, "playing " .. tostring(GameSession.getCurrentModeID()))
+end
+
 local function assertOnlyThePlayer()
 	local player = fixtures.player()
 	for entity in Entities.entitiesWithComponents({ "position" }) do
@@ -88,7 +93,7 @@ api.registerTest({
 api.registerTest({
 	name = "runsAreAllZonesByDefault",
 	onLoad = function()
-		assert(GameSession.getCurrentModeID() == "AllZones", "playing " .. tostring(GameSession.getCurrentModeID()))
+		assertMode("AllZones")
 	end,
 })
 
@@ -97,8 +102,23 @@ api.registerTest({
 	name = "emptyLevelGenSetsTheMode",
 	levelGen = { type = "empty", mode = "SingleZone" },
 	onLoad = function()
-		assert(GameSession.getCurrentModeID() == "SingleZone", "playing " .. tostring(GameSession.getCurrentModeID()))
+		assertMode("SingleZone")
 		assertOnlyThePlayer()
+	end,
+})
+
+-- A test plays its own run even when another run's start is still pending,
+-- as a reload just after GameSession.start leaves one. Its beforeRun touches
+-- the game, which only a self-test of the framework may, to leave that start.
+api.registerTest({
+	name = "runStartsAfterAPendingOne",
+	levelGen = { type = "empty", mode = "SingleZone" },
+	beforeRun = function()
+		assert(GameSession.start({ mode = GameSession.Mode.AllZones }), "the leftover start was refused")
+		assert(GameSession.hasPendingTransition(), "the leftover start left nothing pending")
+	end,
+	onLoad = function()
+		assertMode("SingleZone")
 	end,
 })
 

@@ -63,7 +63,10 @@ Synchrony API 4.2.1, unless a bullet bounds it further.
 
 * `Input.add(Action.Direction.RIGHT, 1)` moves player 1.
 * `GameSession.start({mode = GameSession.Mode.SingleZone})` starts a run, even
-  from a tick handler.
+  from a tick handler. It returns false, and starts nothing, while an earlier
+  start is still pending: until that run's first level has loaded,
+  `GameSession.hasPendingTransition()` is true, though
+  `CurrentLevel.isLoading()` is false.
 * A `levelGenerate` handler that sets `ev.options.seed` pins the level's
   layout: two runs with one seed gave identical tiles, another seed did not.
   The `Starting Single Zone run with seed` log line still shows a random

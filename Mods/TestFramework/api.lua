@@ -107,7 +107,9 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
   beforeRun (function(test)?) - runs when the test is next, before its run
     starts, on a copy of the test table that it may change: set any field
     above, and onLoad. It must not touch the game, which still holds the
-    last test's level. An error in it fails the test without starting a run
+    last test's level; only a self-test of this framework that needs the
+    game left in some state may. An error in it fails the test without
+    starting a run
   onLoad (function(fixedSeed, finish), required unless beforeRun sets it)
     - runs once the level has loaded (and, for the empty level, emptied),
       and is passed FIXED_SEED; call the builtin assert(condition, reason) once per
@@ -321,11 +323,6 @@ TestFramework_startGameSession = Tick.delay(function()
 	-- would break stairs-marker-based assertions.
 	extraModesOff()
 
-	-- Only a load after this belongs to the test: one a previous test left
-	-- pending would hand it that test's level and player.
-	if currentTest then
-		currentTest.sessionStarted = true
-	end
 	if currentTest and currentTest.noBeat then
 		ExtraMode.setActive(ExtraMode.Type.NO_BEAT, true)
 	end
@@ -338,14 +335,23 @@ TestFramework_startGameSession = Tick.delay(function()
 	Player.setCharacterType(1, currentTest and currentTest.character or DEFAULT_CHARACTER)
 
 	sequenceSeen = nil
-	GameSession.start({
+	local started = GameSession.start({
 		mode = GameSession.Mode[runMode(currentRun)],
 	})
+	-- Only a load after a start the game accepted belongs to the test: one a
+	-- previous test or module instance left pending would hand it that run's
+	-- level and player. A refused start fails the test on the next tick.
+	if currentTest then
+		currentTest.runStart = started and "accepted" or "refused"
+	end
 end)
 
 -- Whether the current test's run starts on the next tick with no level
--- loading, so that a level change the last test left pending lands before
--- the run starts rather than in it.
+-- loading and no pending transition, so that a level change or run start
+-- left pending lands before the run starts rather than in it. A reload of
+-- this module just after GameSession.start leaves one: the game then
+-- refuses a new start until the old run's level has loaded, although
+-- CurrentLevel.isLoading() is still false.
 local startWhenIdle = false
 
 -- A copy of the test registered under queued's name now, or of queued if no
@@ -568,11 +574,14 @@ end
 event.tick.add("TestFrameworkTimers", { order = "invokeLater" }, function()
 	tickCount = tickCount + 1
 	updateBeatGrid()
-	if startWhenIdle and not CurrentLevel.isLoading() then
+	if startWhenIdle and not CurrentLevel.isLoading() and not GameSession.hasPendingTransition() then
 		startWhenIdle = false
 		TestFramework_startGameSession()
 	end
 	local test = currentTest
+	if test and test.runStart == "refused" then
+		finishAsync(test, "the game refused to start this test's run")
+	end
 	if test and tickCount - test.startedAt >= (test.timeoutTicks or TEST_TIMEOUT_TICKS) then
 		-- Does nothing for a test that already finished.
 		finishAsync(test, "timed out")
@@ -837,7 +846,7 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 	-- first test itself) or has finished, so the level is not the framework's.
 	-- Running the queue here would print the completion line again on every
 	-- level the player loads, which reads as a fresh suite passing.
-	if not test or not test.sessionStarted then
+	if not test or test.runStart ~= "accepted" then
 		return
 	end
 	if test.started then
@@ -853,7 +862,7 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 	if spawnedAs ~= (test.character or DEFAULT_CHARACTER) and retries < CHARACTER_RETRIES then
 		test.characterRetries = retries + 1
 		print(string.format("[TestFramework] Restarting %s: the player spawned as %s", test.name, tostring(spawnedAs)))
-		TestFramework_startGameSession()
+		startWhenIdle = true
 		return
 	end
 	local run = currentRun
