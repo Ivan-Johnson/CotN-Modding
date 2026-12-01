@@ -139,7 +139,9 @@ it as a regression test with real assertions.
   beatmap before each input and starts over at a later beat when it is
   behind before the first. Before playing one, wait for the player's
   `rhythmLeniency.remainingTurns` to reach 0, as well as its invincibility.
-  Its offsets are in music time, so give the test `tempo = 1`.
+  Its offsets are in music time. A travel rune's fuse is too, so it measures
+  the same at any tempo (`timingTravelRuneFuse*`); until a timing is shown
+  to hold at the default tempo, give the test `tempo = 1`.
   `Mods/ClaimTests/sub-beat-timing.lua` is a worked example.
   Name such tests with letters, digits and `_` only: the runner reads a
   test's name up to the first other character, so names that differ only

@@ -15,7 +15,11 @@ times are seconds of music.
 ## Trap fuses
 
 A spike trap ([traps.md](./traps.md#spikes)) strikes 0.2 s after you land on
-it, wherever in the beat you stepped. A trapdoor has the same fuse.
+it, wherever in the beat you stepped. A trapdoor has the same fuse, and so
+does a travel rune ([secret-shops.md](./secret-shops.md#the-travel-rune)):
+it sends you 0.2 s after you land. The rune's fuse is in seconds of music,
+not beats: it is 0.2 s on 2-1 too, whose beat is shorter, and at 8 times
+the tempo still 0.2 s of music.
 
 * Acting during the fuse springs the trap at once, and it still gets you:
   stepping back off spikes still costs 4, and stepping off a trapdoor still

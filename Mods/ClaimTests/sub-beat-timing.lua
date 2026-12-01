@@ -23,12 +23,14 @@ local WATCH = {
 	end,
 }
 
-local function timingTest(name, prepare, steps, check)
+-- options (optional): tempo, default 1, normal speed, at which the page gives
+-- its times; levelGen, default 1-1's empty level.
+local function timingTest(name, prepare, steps, check, options)
+	options = options or {}
 	testsApi.registerTest({
 		name = name,
-		-- Its offsets are in seconds of music time, which a higher tempo
-		-- shrinks against the game's own delays.
-		tempo = 1,
+		tempo = options.tempo or 1,
+		levelGen = options.levelGen,
 		async = true,
 		timeoutTicks = 20000,
 		onLoad = function(_, finish)
@@ -128,6 +130,37 @@ end, { { 0.15, "right" } }, function(events)
 	local fuse = dropped.at - landed.at
 	assert(fuse > 0.18 and fuse < 0.23, string.format("the trapdoor dropped %.3f s after landing", fuse))
 end)
+
+-- A travel rune sends you 0.2 s after you land on it, wherever in the beat you
+-- step: its trap.triggerDelay, in seconds of music, so at 8 times the tempo it
+-- is still 0.2 s of music, and on 2-1, whose beat is shorter, still 0.2 s.
+local function rune()
+	local entity = fixtures.spawn("TravelRune6", 1, 0)
+	entity.trapTravel.x = -3
+	entity.trapTravel.y = -3
+end
+local function runeFuse(events)
+	local landed, sent = unpack(eventsOf(events, "x"))
+	assert(landed and landed.value == 1 and sent and sent.value == -3, "the rune sent the player")
+	local fuse = sent.at - landed.at
+	assert(fuse > 0.18 and fuse < 0.23, string.format("the rune sent the player %.3f s after landing", fuse))
+end
+for _, step in ipairs({ { "Early", -0.15 }, { "OnBeat", 0 }, { "Late", 0.15 } }) do
+	local steps = { { step[2], "right" } }
+	timingTest("timingTravelRuneFuse" .. step[1] .. "Tempo1", rune, steps, runeFuse)
+	timingTest("timingTravelRuneFuse" .. step[1] .. "Tempo8", rune, steps, runeFuse, { tempo = 8 })
+	local beat
+	timingTest("timingTravelRuneFuse" .. step[1] .. "Zone2", function()
+		rune()
+		testsApi.atBeat(0, function(_, interval)
+			beat = interval
+		end)
+	end, steps, function(events)
+		testsApi.observe("beat", beat)
+		assert(beat and beat < 0.5, "2-1's beat is shorter than 1-1's 0.52 s, got " .. tostring(beat))
+		runeFuse(events)
+	end, { levelGen = { type = "natural", zone = 2 } })
+end
 
 -- Acting during the fuse springs the trap at once, and it still gets you. Left
 -- alone, the trap would strike at about 0.355 s.

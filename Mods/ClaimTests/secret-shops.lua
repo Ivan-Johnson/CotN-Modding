@@ -1,6 +1,7 @@
 local Entities = require "system.game.Entities"
 local Inventory = require "necro.game.item.Inventory"
 local Move = require "necro.game.system.Move"
+local Music = require "necro.audio.Music"
 local Object = require "necro.game.object.Object"
 local Tile = require "necro.game.tile.Tile"
 
@@ -280,11 +281,13 @@ for _, kind in ipairs({ 6, 7 }) do
 		async = true,
 		timeoutTicks = 60000,
 		onLoad = function(_, finish)
-			settled(function()
-				local entrance, inner = runes()
-				local ex, ey = entrance.position.x, entrance.position.y
-				local ix, iy = inner.position.x, inner.position.y
-				assert(ex == -10 and ey == 14 and ix == -19 and iy == -13, "the runes are where the test expects")
+			local entrance, inner = runes()
+			local ex, ey = entrance.position.x, entrance.position.y
+			local ix, iy = inner.position.x, inner.position.y
+			assert(ex == -10 and ey == 14 and ix == -19 and iy == -13, "the runes are where the test expects")
+			-- On a natural level the game places the player after onLoad, which
+			-- undoes a teleport made in it, so the setup waits a tick.
+			testsApi.afterTicks(1, function()
 				-- Only the room's keeper and a skeleton beside the wall stay.
 				local doomed = {}
 				for entity in Entities.entitiesWithComponents({ "ai" }) do
@@ -302,58 +305,50 @@ for _, kind in ipairs({ 6, 7 }) do
 				player.health.health = 100
 				player.goldCounter.amount = 33
 				local items = #Inventory.getItems(player)
+				-- Calls andThen once the player stands at (x, y), since a rune
+				-- sends you 0.2 s of music after you land on it.
 				local function arrive(x, y, andThen, waited)
 					waited = waited or 0
 					local position = fixtures.player().position
 					if position.x == x and position.y == y then
-						andThen(waited)
-					else
-						assert(waited < 2000, string.format("never reached (%d,%d), at (%d,%d)", x, y, position.x, position.y))
-						testsApi.afterTicks(20, function()
-							arrive(x, y, andThen, waited + 20)
-						end)
+						andThen()
+						return
 					end
-				end
-				local function step(direction, andThen)
-					testsApi.play({ direction }, nil, function()
-						testsApi.afterTicks(600, andThen)
+					assert(waited < 2000, string.format("never reached (%d,%d), at (%d,%d)", x, y, position.x, position.y))
+					testsApi.afterTicks(1, function()
+						arrive(x, y, andThen, waited + 1)
 					end)
 				end
-				-- Wait out the invincibility a level starts with.
-				testsApi.afterTicks(1200, function()
-					step("left", function()
-						assert(fixtures.tileName(ex, ey) == "Floor", "the dig opened the wall")
-						fixtures.assertAt(fixtures.player(), -9, 14, "a dig leaves you in place")
-						step("left", function()
-							arrive(ix, iy, function()
-								testsApi.afterTicks(2000, function()
-									player = fixtures.player()
-									fixtures.assertAt(player, ix, iy, "standing on the room's rune keeps you there")
-									assert(#Inventory.getItems(player) == items, "items kept")
-									assert(player.goldCounter.amount == 33, "gold kept")
-									for entity in Entities.entitiesWithComponents({ "ai" }) do
-										local dx = entity.position.x - ix
-										local dy = entity.position.y - iy
-										local near = math.abs(dx) + math.abs(dy) <= 10
-										assert(entity.name ~= "Skeleton" or not near, "the skeleton stayed behind")
-									end
-									assert(Entities.entityExists(skeleton.id), "the skeleton lives on outside")
-									Object.delete(skeleton)
-									step("right", function()
-										step("left", function()
-											arrive(ex, ey, function()
-												step("right", function()
-													step("left", function()
-														arrive(ix, iy, function()
-															finish()
-														end)
-													end)
-												end)
-											end)
-										end)
-									end)
-								end)
+				local function stayed()
+					player = fixtures.player()
+					fixtures.assertAt(player, ix, iy, "standing on the room's rune keeps you there")
+					assert(#Inventory.getItems(player) == items, "items kept")
+					assert(player.goldCounter.amount == 33, "gold kept")
+					for entity in Entities.entitiesWithComponents({ "ai" }) do
+						local dx = entity.position.x - ix
+						local dy = entity.position.y - iy
+						local near = math.abs(dx) + math.abs(dy) <= 10
+						assert(entity.name ~= "Skeleton" or not near, "the skeleton stayed behind")
+					end
+					assert(Entities.entityExists(skeleton.id), "the skeleton lives on outside")
+					Object.delete(skeleton)
+					testsApi.play({ "right", "left" }, nil, function()
+						arrive(ex, ey, function()
+							testsApi.play({ "right", "left" }, nil, function()
+								arrive(ix, iy, finish)
 							end)
+						end)
+					end)
+				end
+				testsApi.play({ "left" }, nil, function()
+					assert(fixtures.tileName(ex, ey) == "Floor", "the dig opened the wall")
+					fixtures.assertAt(fixtures.player(), -9, 14, "a dig leaves you in place")
+					testsApi.play({ "left" }, nil, function()
+						arrive(ix, iy, function()
+							-- Over two beats: long enough for the room's rune to
+							-- have sent you back, had it fired after its fuse or
+							-- on a later beat.
+							testsApi.atMusicTime(Music.getMusicTime() + 1.2, stayed)
 						end)
 					end)
 				end)
