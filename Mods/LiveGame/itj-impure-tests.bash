@@ -16,7 +16,7 @@
 # reinstalls the whole bundle (Docs/Adr/0009-one-module-owns-the-live-game-instance.md).
 usage() {
         cat <<'EOF'
-Usage: itj-impure-tests [--repeat N] [TEST_NAME | --files FILE,FILE... |
+Usage: itj-impure-tests [--repeat N] [--slow] [TEST_NAME | --files FILE,FILE... |
                          --small-samples [FILE,FILE...]]
        itj-impure-tests --help
 
@@ -28,10 +28,13 @@ registration order. With --small-samples, runs every test, and each survey
 test takes its small sample unless its file is named (`api.smallSample` in
 TestFramework/api.lua).
 
+A slow survey test (`slow` in registerTest) takes its small sample in every
+run unless --slow is given, which gives it its full sample.
+
 With --repeat N (1 to 9999), runs the selection in N rounds in a row,
 stopping at the first round that fails, and totals every round's results;
 when N > 1 the last line ends with " over R of N rounds". --repeat comes
-first.
+first, then --slow.
 
 Values a test reports with `api.observe` appear as
 `OBSERVED <test> <key>=<value>` lines in the output.
@@ -64,6 +67,12 @@ if [ "${1:-}" = --repeat ]; then
         fi
         repeat=$2
         shift 2
+fi
+
+slow=0
+if [ "${1:-}" = --slow ]; then
+        slow=1
+        shift
 fi
 
 # The selection form (all, name, files or small-samples) and the most
@@ -231,6 +240,11 @@ fi
 if ((${#claimFiles[@]} == 0)); then
         claimArgs=()
         runClaim=0
+fi
+
+if ((slow)); then
+        codeArgs+=(--slow)
+        claimArgs+=(--slow)
 fi
 
 if [ "$mode" = small-samples ]; then

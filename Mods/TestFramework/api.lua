@@ -80,12 +80,14 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
     the bug this test guards against got fixed, or the test itself broke). A
     string is a Lua pattern the failure's message must match: a failure it
     does not match is FAIL
-  byNameOnly (boolean?)   - runs only when a selector is its exact name,
-    for a test too slow to run with its file, its mod or the whole suite
   noBeat (boolean?)       - plays in no-beat mode, where beats pass only when
     the player acts, so a test can step enemies one action at a time; delayed
     effects such as traps still land in real time (AuthoredDocs/Src/testing.md,
     "No-beat mode")
+  slow (boolean?)         - marks a survey test whose full sample is too slow
+    to play whenever its file runs: it takes its small sample (smallSample)
+    in every run unless the run asks for slow tests' full samples
+    (`test-harness run --slow`)
   tempo (number?)         - how many times its normal speed a beat-mode test
     plays the music, and with it the game (default 8, the most the game
     allows); 1 plays it at normal speed, e.g. to measure a tempo trap.
@@ -160,8 +162,8 @@ local function callerFile()
 	return location:match("([^/]*)$"), location:match("^[^/]+/([^/]+)/"), "mods/" .. location
 end
 
--- Splits a list of basenames into a set.
-local function basenameSet(list)
+-- The set of a list's strings.
+local function setOf(list)
 	local files = {}
 	for _, file in ipairs(list) do
 		files[file] = true
@@ -173,12 +175,8 @@ end
 -- selects the tests of MOD/STEM.lua, a basename ending in ".lua" the tests
 -- of every file with that name, and anything else the test of that name and
 -- every test of the mod of that name. A test with no file is selected by
--- every file selector (fail safe). A byNameOnly test is selected only by its
--- name.
+-- every file selector (fail safe).
 local function selects(selector, test)
-	if test.byNameOnly then
-		return test.name == selector
-	end
 	local mod, stem = selector:match("^([^#]+)#(.+)$")
 	if mod then
 		return test.mod == mod and test.file == stem .. ".lua"
@@ -188,16 +186,15 @@ local function selects(selector, test)
 	return test.name == selector or test.mod == selector
 end
 
--- The tests of testList that any of selectors selects, in order (all but
--- the byNameOnly ones when selectors is empty), then the selectors that
--- select no test.
+-- The tests of testList that any of selectors selects, in order (all of
+-- them when selectors is empty), then the selectors that select no test.
 -- A test with no file does not count as a match for a file selector.
 local function selectTests(selectors, testList)
 	local selected = {}
 	local matched = {}
 	local unmatched = {}
 	for _, test in ipairs(testList) do
-		local keep = #selectors == 0 and not test.byNameOnly
+		local keep = #selectors == 0
 		for _, selector in ipairs(selectors) do
 			if selects(selector, test) then
 				keep = true
@@ -219,24 +216,37 @@ end
 -- Counts both regular failures and unexpected passes (XPASS)
 local failureCount = 0
 
+-- The set of files whose survey tests keep their full sample: nil until the
+-- suite starts, and for a run at full size.
+local fullSampleFiles = nil
+-- Whether the running suite gives slow tests their full sample.
+local slowSuite = false
+
+-- Whether test takes its small sample in a run with fullFiles (see
+-- fullSampleFiles) that does (slowRun) or does not give slow tests their full
+-- sample.
+local function isSmallSample(test, fullFiles, slowRun)
+	if test.slow then
+		return not slowRun
+	end
+	return fullFiles ~= nil and test.file ~= nil and not fullFiles[test.file]
+end
+
+-- Whether the running survey test should take its small sample: a few runs or
+-- trials that exercise the same code, with the assertions that need the full
+-- sample skipped. A test with no file tag keeps its full sample unless it is
+-- slow (registerTest).
+local function smallSample(...)
+	-- An argument is a policy from before slow tests were marked.
+	assert(select("#", ...) == 0, "smallSample takes no argument; mark a slow test slow = true")
+	assert(currentTest, "smallSample may only be called from a running test")
+	return isSmallSample(currentTest, fullSampleFiles, slowSuite)
+end
+
 -- Reports a value the running test observed, as an "OBSERVED" line beside
 -- the test's PASS/FAIL line, so a test can answer a question about the game
 -- instead of only asserting. Call it from onLoad; value is printed with
 -- tostring().
--- The set of files whose survey tests keep their full sample: nil until the
--- suite starts, and for a run at full size.
-local fullSampleFiles = nil
-
--- Whether the running survey test should take its small sample: a few runs or
--- trials that exercise the same code, with the assertions that need the full
--- sample skipped. The `run` procedure's smallSamplesExcept asks for it, as
--- `itj-impure-tests --small-samples` does when only the harness changed
--- (ADR 0008). A test with no file tag keeps its full sample.
-local function smallSample()
-	assert(currentTest, "smallSample may only be called from a running test")
-	return fullSampleFiles ~= nil and currentTest.file ~= nil and not fullSampleFiles[currentTest.file]
-end
-
 local function observe(key, value)
 	assert(currentTest, "observe may only be called from a running test's onLoad")
 	print(string.format("[TestFramework] OBSERVED %s %s=%s", currentTest.name, key, tostring(value)))
@@ -1005,6 +1015,8 @@ ticks}, or with {stopped = true, reason, failures} when stopped. params:
     EXPECT_TIMEOUT_TICKS fails the run
   smallSamplesExcept ({string}?) - when given, every survey test takes its
     small sample (smallSample), except those of these files
+  slow (boolean?)                - gives slow tests (registerTest) their full
+    sample; without it they take their small sample
 Fails while a suite runs.
 ]]
 local function run(call, params)
@@ -1015,8 +1027,9 @@ local function run(call, params)
 	running = true
 	suiteCall = call
 	failureCount = 0
-	fullSampleFiles = params.smallSamplesExcept and basenameSet(params.smallSamplesExcept)
-	waitForFiles(basenameSet(params.expect or {}), tests, EXPECT_TIMEOUT_TICKS, function()
+	fullSampleFiles = params.smallSamplesExcept and setOf(params.smallSamplesExcept)
+	slowSuite = params.slow == true
+	waitForFiles(setOf(params.expect or {}), tests, EXPECT_TIMEOUT_TICKS, function()
 		runSuite(params.select or {})
 	end, function(missing)
 		failureCount = failureCount + 1
@@ -1082,5 +1095,6 @@ return {
 	newRun = newRun,
 	send = send,
 	smallSample = smallSample,
+	isSmallSample = isSmallSample,
 	waitForFiles = waitForFiles,
 }

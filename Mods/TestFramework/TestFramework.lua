@@ -252,6 +252,32 @@ explicitFileTest = {
 }
 api.registerTest(explicitFileTest)
 
+-- When a test takes its small sample: a slow one unless the run is slow, any
+-- other one in a small-sample run unless its file keeps its full sample.
+-- smallSample takes no argument.
+api.registerTest({
+	name = "smallSampleRules",
+	onLoad = function()
+		local tagged = { name = "odds", file = "a-tests.lua" }
+		local untagged = { name = "odds" }
+		local slow = { name = "odds", file = "a-tests.lua", slow = true }
+		local keepA = { ["a-tests.lua"] = true }
+		local function check(expected, test, fullFiles, slowRun, what)
+			local actual = api.isSmallSample(test, fullFiles, slowRun)
+			assert(actual == expected, what .. ": expected small sample " .. tostring(expected))
+		end
+		check(false, tagged, nil, false, "a full-size run")
+		check(true, tagged, {}, false, "a small-sample run")
+		check(false, tagged, keepA, false, "its file kept full")
+		check(false, untagged, {}, false, "untagged")
+		check(true, slow, nil, false, "slow in a full-size run")
+		check(true, slow, keepA, false, "slow with its file kept full")
+		check(false, slow, {}, true, "slow in a slow small-sample run")
+		check(true, tagged, {}, true, "not slow in a slow small-sample run")
+		assert(not pcall(api.smallSample, 1), "smallSample with an argument")
+	end,
+})
+
 -- The selectors of the `run` procedure: a name, a mod, a basename, MOD#STEM.
 api.registerTest({
 	name = "selectorMatching",
@@ -259,8 +285,7 @@ api.registerTest({
 		local a = { name = "a", mod = "Alpha", file = "a-tests.lua" }
 		local b = { name = "b", mod = "Beta", file = "b-tests.lua" }
 		local untagged = { name = "untagged" }
-		local slow = { name = "slow", mod = "Alpha", file = "a-tests.lua", byNameOnly = true }
-		local testList = { a, b, untagged, slow }
+		local testList = { a, b, untagged }
 		local function names(selectors)
 			local selected, unmatched = api.selectTests(selectors, testList)
 			local result = {}
@@ -283,9 +308,6 @@ api.registerTest({
 		check({ "nobody" }, " | nobody")
 		-- An untagged test alone does not satisfy a file selector.
 		check({ "c-tests.lua" }, "untagged | c-tests.lua")
-		-- A byNameOnly test runs only when named.
-		check({ "slow" }, "slow | ")
-		check({ "a", "slow" }, "a slow | ")
 	end,
 })
 

@@ -13,7 +13,8 @@
 #   anything in that mod changes.
 # * A harness path runs everything, with survey tests taking their small
 #   sample, except those in the test files the other rules select.
-# * Any path no rule names runs everything at full size, so a new kind of
+# * Any path no rule names runs everything at full size (slow tests aside,
+#   which only --slow plays in full), so a new kind of
 #   file fails safe. So does empty input (e.g. a message-only amend).
 #
 # Usage: itj-impure-scope [REPO_ROOT] <paths

@@ -107,16 +107,16 @@ it as a regression test with real assertions.
   with `api.play`. Check `fixtures.lua` before writing your own wallColumn,
   health, or item helper (itemsAt, carries, grant, slotItem).
 * A survey test, one that checks odds or what a set of levels holds over
-  many runs or trials, calls `api.smallSample()` from `onLoad` and, when it
-  returns true, plays only a few runs or trials and skips the assertions
-  that need the full sample. A harness change runs every test that way
-  (`nix run .#itj-impure-tests -- --small-samples`), so that the change
-  still exercises the survey code without waiting minutes for it.
-  `fixtures.zoneCensus` and `fixtures.assertAllPresent` do this themselves.
-  A survey test too slow to run even at its full sample with its file is
-  registered with `byNameOnly = true`: no file, mod or full run includes it,
-  only `test-harness run <its name>`. Run it by name after changing its page
-  or the harness.
+  many runs or trials, calls `api.smallSample()` from
+  `onLoad` and, when it returns true, plays only a few runs or trials and
+  skips the assertions that need the full sample. A harness change runs
+  every test that way (`nix run .#itj-impure-tests -- --small-samples`), so
+  that the change still exercises the survey code without waiting minutes
+  for it. `fixtures.zoneCensus` and `fixtures.assertAllPresent` do this
+  themselves. Mark a survey test too slow to play in full with its file
+  `slow = true` in `registerTest`: it then takes its small sample in every
+  run without `--slow`. Run it with `nix run .#itj-impure-tests -- --slow <its name>`
+  after changing its page or the harness.
 * To check what a zone's levels hold, survey them with `fixtures.zoneCensus`,
   which generates the same set of seeded levels every time.
 * Played to the beat, `api.play` holds each input until the next beat is

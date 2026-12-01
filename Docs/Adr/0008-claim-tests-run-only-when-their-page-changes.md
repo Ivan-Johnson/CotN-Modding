@@ -39,16 +39,20 @@ on most commits and pushes.
   sample: a few runs or trials that exercise the same code, with the
   assertions that need the full sample skipped. A survey test whose own file
   or page also changed keeps its full sample. A path that no list names runs
-  every test at full size, so that the scope fails safe. The offline tests
+  every test at full size, slow tests aside (below), so that the scope fails safe. The offline tests
   (`Mods/LiveGame/test-*`) are not harness: `nix flake check` runs them, and
   the live suite never reads them.
 * A push applies the same rule to each pushed commit. A manual
   `build-release` applies it to the uncommitted changes to tracked files, or
   to the last commit when there are none.
 * A game update changes no path in the repo, so it triggers no claim test.
-  After an update, force a full run: `nix run .#itj-impure-tests` with no
-  arguments.
-* Amended later: a test registered with `byNameOnly`, such as
-  `secretShopsSingleZoneOdds` at about 40 s, is the one exception to the
-  rules above. No automatic or full run includes it, so a change to its
-  page or the harness does not run it; run it by name.
+  After an update, force a full run: `nix run .#itj-impure-tests -- --slow`.
+* Amended later: a slow test (`slow = true` in `registerTest`), such as
+  `secretShopsSingleZoneOdds` at about 40 s in full, takes its small sample
+  in every run, its file's and page's included, unless the run passes
+  `--slow`. The test declares that it is slow; the run, not the test,
+  decides whether slow tests play in full, as pytest's markers and
+  command-line options do. An earlier version had each test pass a policy
+  to `api.smallSample` and took the full sample when a selector named the
+  test; that hid the policy inside the test's code and read intent from
+  the selectors.

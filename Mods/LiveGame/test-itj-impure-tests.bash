@@ -85,6 +85,8 @@ expectUsageError "--repeat needs a count from 1 to 9999" --repeat 0 --files a.lu
 # A count bash would wrap to 0 must not run nothing and pass.
 expectUsageError "--repeat needs a count from 1 to 9999" --repeat 18446744073709551616
 expectUsageError "unexpected arguments: b.lua" --repeat 2 --files a.lua b.lua
+# --slow comes after --repeat, before the selection.
+expectUsageError "unexpected arguments: --slow" --files a.lua --slow
 
 # A game whose log goes silent fails the run, and the restart instruction
 # reaches the user.
@@ -227,7 +229,7 @@ if ((status != 0)) || [ ! -d "$modsDir/DevBundle/ClaimTests" ] || [ -e "$modsDir
 	exit 1
 fi
 
-if [[ $(lastRun) != *'"params":{"select":["weapons.lua"],"expect":["weapons.lua"],"smallSamplesExcept":null}'* ]]; then
+if [[ $(lastRun) != *'"params":{"select":["weapons.lua"],"expect":["weapons.lua"],"smallSamplesExcept":null,"slow":false}'* ]]; then
 	echo "FAIL: the claim pass did not select the claim test file:" "$(lastRun)" >&2
 	exit 1
 fi
@@ -277,6 +279,19 @@ stdout=$(itj-impure-tests --repeat 2 --files weapons.lua 2>&1) || status=$?
 wait "$growerPid"
 if ((status != 0)) || [ "$(tail -n 1 <<<"$stdout")" != "itj-impure-tests: all tests pass: 2 PASS, 0 XFAIL, 0 FAIL, 0 XPASS over 2 of 2 rounds" ]; then
 	echo "FAIL: --repeat 2 did not total two passing rounds (status $status); output was:" >&2
+	echo "$stdout" >&2
+	exit 1
+fi
+
+# --slow, after --repeat, tells each pass to give slow tests their full sample.
+runs=$(runCount)
+fakePasses "$runs" PASS &
+growerPid=$!
+status=0
+stdout=$(itj-impure-tests --repeat 1 --slow --files weapons.lua 2>&1) || status=$?
+wait "$growerPid"
+if ((status != 0)) || [[ $(lastRun) != *'"select":["weapons.lua"]'*'"slow":true}'* ]]; then
+	echo "FAIL: --slow did not reach the pass (status $status):" "$(lastRun)" >&2
 	echo "$stdout" >&2
 	exit 1
 fi

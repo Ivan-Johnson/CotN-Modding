@@ -342,7 +342,13 @@ A live test whose claim holds over a sample: odds, or what a set of levels
 holds, drawn over many runs or trials. When only the harness changed, it
 takes its small sample (`api.smallSample`), which exercises the same code
 without the assertions that need the full sample (ADR 0008).
-_Avoid_: Statistical test, slow test
+_Avoid_: Statistical test
+
+**Slow test**:
+A survey test whose full sample is too slow to play whenever its file runs,
+marked `slow = true` in `registerTest`. It takes its small sample unless the
+run asks for slow tests' full samples (`--slow`).
+_Avoid_: By-name test
 
 **Test framework**:
 The **Mod** `TestFramework`, which mods `require` to register **Code tests**
