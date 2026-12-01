@@ -89,11 +89,6 @@ rejects. See `Docs/Agents/issue-tracker.md`.
 `ITJ-GTD: <full uuid>` trailer, one per task, so the human's push completes
 it; don't file a `done` Motion for it.
 
-### Triage labels
-
-Default five-role vocabulary, plus a `priority:now` label. See
-`Docs/Agents/triage-labels.md`.
-
 ## Tracer bullet first
 
 Documentation and example code for this modding API are sparse. Before

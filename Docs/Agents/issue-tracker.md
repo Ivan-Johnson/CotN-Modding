@@ -2,8 +2,8 @@
 
 For agent skills that publish, fetch or work tickets. This repo's work is tracked as tasks in the
 Trusted system, the human's own Taskwarrior; the `itj-gtd` skill describes it. An agent reads it but
-never writes it: it asks for a change by filing a Motion, which the human approves or rejects in the
-TUI, and closes a task with a commit trailer, which the human's push carries out.
+never writes it: it asks for a change by filing a Motion, which the human approves or rejects in
+Docket's TUI, and closes a task with a commit trailer, which the human's push carries out.
 
 ## When a skill says "publish to the issue tracker"
 
@@ -21,8 +21,8 @@ its task's UUID.
 ## Closing, editing and blocking
 
 File a Motion for each change, as `task` takes it: `modify <uuid> <word>...`, `annotate <uuid>
-<text>` or `done <uuid>`. One `modify` Motion may carry several words, such as `project:home +bills
-depends:<uuid>`, and the human approves or rejects them together. `itj-docket move --help` lists the
+<text>` or `done <uuid>`. One `modify` Motion may carry several words, such as `effort:delegable
+unblocks:me depends:<uuid>`, and the human approves or rejects them together. `itj-docket move --help` lists the
 words.
 
 To close a task, end the commit that finishes it with an `ITJ-GTD: <uuid>` trailer, using the task's
