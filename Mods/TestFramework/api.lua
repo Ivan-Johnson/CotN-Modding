@@ -125,6 +125,11 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
 -- The character a test plays unless it names one.
 local DEFAULT_CHARACTER = "Cadence"
 
+-- The character a test plays: its own, or the default. test may be nil.
+local function testCharacter(test)
+	return test and test.character or DEFAULT_CHARACTER
+end
+
 -- The GameSession.Mode name a run plays: its levelGen's mode, or AllZones
 -- for a test with no levelGen or no mode.
 local function runMode(run)
@@ -342,7 +347,7 @@ TestFramework_startGameSession = Tick.delay(function()
 
 	-- The level generator's initialCharacters alone leaves the player as the
 	-- menu's selected character, so select the test's character too.
-	Player.setCharacterType(1, currentTest and currentTest.character or DEFAULT_CHARACTER)
+	Player.setCharacterType(1, testCharacter(currentTest))
 
 	sequenceSeen = nil
 	local started = GameSession.start({
@@ -487,7 +492,7 @@ event.levelGenerate.add("TestFrameworkConfigureLevel", {}, function(ev)
 	if zone then
 		options.zone = zone
 	end
-	options.initialCharacters = { [1] = currentTest.character or DEFAULT_CHARACTER }
+	options.initialCharacters = { [1] = testCharacter(currentTest) }
 	if run.secretRoom and options.number == 1 then
 		options.secretRoom = run.secretRoom
 	end
@@ -520,9 +525,9 @@ event.levelSequenceUpdate.add("TestFrameworkSeeSequence", { order = "markFinal",
 	sequenceSeen = ev.sequence
 end)
 
--- Ends the running async test, once; later calls (e.g. a stray callback
--- after a failure) do nothing.
-local function finishAsync(test, err)
+-- Ends the running test, once; later calls (e.g. a stray callback after a
+-- failure) do nothing.
+local function finishTest(test, err)
 	if currentTest ~= test or test.finished then
 		return
 	end
@@ -537,7 +542,7 @@ local function guarded(fn, ...)
 	local test = currentTest
 	local ok, err = pcall(fn, ...)
 	if not ok and test and test.async then
-		finishAsync(test, err)
+		finishTest(test, err)
 	end
 end
 
@@ -590,11 +595,11 @@ event.tick.add("TestFrameworkTimers", { order = "invokeLater" }, function()
 	end
 	local test = currentTest
 	if test and test.runStart == "refused" then
-		finishAsync(test, "the game refused to start this test's run")
+		finishTest(test, "the game refused to start this test's run")
 	end
 	if test and tickCount - test.startedAt >= (test.timeoutTicks or TEST_TIMEOUT_TICKS) then
 		-- Does nothing for a test that already finished.
-		finishAsync(test, "timed out")
+		finishTest(test, "timed out")
 	end
 	local due = {}
 	local waiting = {}
@@ -762,20 +767,16 @@ end
 local function runTest(test)
 	if test.async then
 		local ok, err = pcall(test.onLoad, FIXED_SEED, function(message)
-			finishAsync(test, message)
+			finishTest(test, message)
 		end)
 		if not ok then
-			finishAsync(test, err)
+			finishTest(test, err)
 		end
 		return
 	end
 	local ok, err = pcall(test.onLoad, FIXED_SEED)
 	report(test, not ok and err or nil)
 end
-
--- How many times a test's session restarts when its player spawned as the
--- wrong character.
-local CHARACTER_RETRIES = 3
 
 -- Ticks from emptying the level to the test's onLoad: Object.delete takes
 -- effect a tick or two later, and until then the deleted entities are still
@@ -863,16 +864,13 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 		-- A level change during an async test is part of that test.
 		return
 	end
-	-- A session started just as a reload regenerates the entity schema can
-	-- spawn the player as Cadence, even though the test's character, say one a
-	-- mod defines, is valid by the time the level loads. Restart the session
-	-- then, rather than run the test as the wrong character.
-	local retries = test.characterRetries or 0
+	-- Fail a test whose player is the wrong character, rather than run it as
+	-- that character, where a test that never reads its character would pass,
+	-- or restart it, which would hide whatever spawned the wrong character.
+	local character = testCharacter(test)
 	local spawnedAs = Player.getCharacterType(1)
-	if spawnedAs ~= (test.character or DEFAULT_CHARACTER) and retries < CHARACTER_RETRIES then
-		test.characterRetries = retries + 1
-		print(string.format("[TestFramework] Restarting %s: the player spawned as %s", test.name, tostring(spawnedAs)))
-		startWhenIdle = true
+	if spawnedAs ~= character then
+		finishTest(test, string.format("the player spawned as %s, not %s", tostring(spawnedAs), character))
 		return
 	end
 	local run = currentRun
