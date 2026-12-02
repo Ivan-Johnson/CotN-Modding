@@ -51,6 +51,7 @@ do not: each group's role and what it is coupled to.
     decides when `build-release` runs it.
   * `test-<name>.*`: the offline test of `<name>`, run by `nix flake check`,
     except `test-fake-game.bash`, the fake game those tests share.
+    `test-itj-impure-tests.bash` tests `test-harness`'s own exits too.
     `test-bytecode-api.lua` tests `ScrapeGameData/BytecodeApi.lua`, and
     `test-ipc.py` with `test-ipc-game.lua` tests `IpcFramework`, both sides.
     Changing one runs no live test (ADR 0008).

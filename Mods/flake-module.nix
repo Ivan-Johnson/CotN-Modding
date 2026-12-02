@@ -265,12 +265,14 @@ let
         };
 
         # Tests the entrypoint's verdicts against a fake game log, through the
-        # real `live-game-run`; see `Mods/LiveGame/test-itj-impure-tests.bash`.
+        # real `live-game-run`, and `test-harness`'s own exits; see
+        # `Mods/LiveGame/test-itj-impure-tests.bash`.
         impureTestsTest =
                 pkgs.runCommand "cotn-impure-tests-test"
                         {
                                 nativeBuildInputs = [
                                         impureTests
+                                        testHarness
                                         pkgs.coreutils
                                         pkgs.git
                                         pkgs.gnugrep

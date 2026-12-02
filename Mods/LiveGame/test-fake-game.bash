@@ -11,7 +11,8 @@
 # Given the directory CALLS, it also stands in for TestFramework's
 # `test-harness` channel (Mods/IpcFramework/ipc.lua has the format): it saves
 # the JSON of the Nth `run` call as CALLS/run-N.json, and answers it with the
-# result held in CALLS/reply once that file appears, deleting the file. It
+# result held in CALLS/reply once that file appears, or with the error held in
+# CALLS/error once that one does, deleting the file. It
 # saves the Nth `stop` call as CALLS/stop-N.json and answers it at once, with
 # {"stopped":true}, after logging the line the real channel logs.
 startFakeGame() {
@@ -75,6 +76,10 @@ startFakeGame() {
 				if [ -n "$pending" ] && [ -e "$calls/reply" ]; then
 					reply "${pending% *}" "{\"call\":${pending#* },\"result\":$(cat "$calls/reply")}"
 					rm "$calls/reply"
+					pending=""
+				elif [ -n "$pending" ] && [ -e "$calls/error" ]; then
+					reply "${pending% *}" "{\"call\":${pending#* },\"error\":$(cat "$calls/error")}"
+					rm "$calls/error"
 					pending=""
 				fi
 			fi

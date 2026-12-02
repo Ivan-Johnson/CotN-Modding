@@ -1,9 +1,10 @@
 # Behavior test for the unit-test entrypoint's verdicts, the mods each pass
-# installs and the tests it selects. Needs no live game: it fakes the log, the
-# mods directory and TestFramework's channel, and runs the entrypoint through
-# the real `live-game-run` and `test-harness`, whose own lock and wait
-# test-live-game-run.bash covers. Expects `itj-impure-tests` on PATH and
-# FAKE_GAME naming test-fake-game.bash.
+# installs and the tests it selects, and for `test-harness`'s own exits.
+# Needs no live game: it fakes the log, the mods directory and TestFramework's
+# channel, and runs the entrypoint through the real `live-game-run` and
+# `test-harness`, whose own lock and wait test-live-game-run.bash covers.
+# Expects `itj-impure-tests` and `test-harness` on PATH and FAKE_GAME naming
+# test-fake-game.bash.
 set -u
 # shellcheck source=test-fake-game.bash
 source "$FAKE_GAME"
@@ -322,12 +323,17 @@ waitForCalls() {
 	((tries < 100))
 }
 
+# stopCount: how many `stop` calls the fake channel has had so far.
+stopCount() {
+	find "$calls" -name 'stop-*.json' | wc -l
+}
+
 # A SIGTERM or SIGKILL to the run stops the suite in the game:
 # `test-harness` calls `stop`, and waits for its answer, before it exits,
 # though the run that read its output has died.
 for signal in TERM KILL; do
 	runs=$(runCount)
-	stops=$(find "$calls" -name 'stop-*.json' | wc -l)
+	stops=$(stopCount)
 	itj-impure-tests --files weapons.lua >/dev/null 2>"$scratch/signal-stderr" &
 	runPid=$!
 	waitForCalls run $((runs + 1)) || {
@@ -353,6 +359,107 @@ for signal in TERM KILL; do
 	fi
 	# The next install must land in a later second, as in fakePasses.
 	sleep 1.1
+done
+
+# harness ARG...: runs `test-harness run ARG...` on its own against the fake
+# channel, setting status, with its stderr in $scratch/harness-stderr.
+harness() {
+	status=0
+	test-harness run "$@" >/dev/null 2>"$scratch/harness-stderr" || status=$?
+}
+
+# expectHarness STATUS MESSAGE WHAT: fails the test, saying WHAT, unless the
+# last harness call exited STATUS with MESSAGE on its stderr.
+expectHarness() {
+	if ((status != $1)) || ! grep -qF -- "$2" "$scratch/harness-stderr"; then
+		echo "FAIL: $3 (status $status, expected $1); test-harness's stderr:" >&2
+		cat "$scratch/harness-stderr" >&2
+		exit 1
+	fi
+}
+
+# answerRun RUNS FILE TEXT: once the fake channel has had RUNS + 1 `run`
+# calls, has it answer the last from FILE (reply or error) holding TEXT. Run
+# it in the background, taking RUNS in the foreground, as for fakePasses.
+answerRun() {
+	waitForCalls run $(($1 + 1)) && echo "$3" >"$calls/$2"
+}
+
+# --all with a SELECTOR is bad usage, and calls nothing.
+runs=$(runCount)
+harness --all weapons.lua
+expectHarness 3 "--all takes no SELECTOR" "--all with a selector was not a usage error"
+if (($(runCount) != runs)); then
+	echo "FAIL: --all with a selector called run" >&2
+	exit 1
+fi
+
+# A suite that the game stopped fails the run.
+runs=$(runCount)
+answerRun "$runs" reply '{"stopped":true,"reason":"session closed","failures":0}' &
+harness --timeout 20 weapons.lua
+wait "$!"
+expectHarness 1 "the suite was stopped: session closed" "a stopped suite did not fail the run"
+
+# A run call the channel answers with an error fails the run.
+runs=$(runCount)
+answerRun "$runs" error '"a suite is already running"' &
+harness --timeout 20 weapons.lua
+wait "$!"
+expectHarness 1 "the run failed: a suite is already running" "an error from run did not fail the run"
+
+# A suite that outlasts --timeout is stopped, and fails the run.
+stops=$(stopCount)
+harness --timeout 1 weapons.lua
+expectHarness 1 "within 1s; stopping the suite" "a suite past --timeout did not fail the run"
+if (($(stopCount) != stops + 1)); then
+	echo "FAIL: a suite past --timeout was not stopped" >&2
+	exit 1
+fi
+
+# --stall 0 waits out a silent log longer than ITJ_GAME_STALL_SECONDS.
+runs=$(runCount)
+(
+	waitForCalls run $((runs + 1)) && sleep $((ITJ_GAME_STALL_SECONDS + 2)) && replyRun 0
+) &
+harness --stall 0 --timeout 30 weapons.lua
+wait "$!"
+expectHarness 0 "suite completed: 0 failure(s)" "--stall 0 did not wait out a silent log"
+
+# SIGINT and SIGHUP stop the suite, as SIGTERM does above, and so does the
+# SIGPIPE of a reader that has gone: the next log line shown stops it. A
+# background job starts with SIGINT ignored; test-harness sets its own
+# handler before it calls run.
+for signal in INT HUP PIPE; do
+	runs=$(runCount)
+	stops=$(stopCount)
+	if [ "$signal" = PIPE ]; then
+		(
+			test-harness run --timeout 30 weapons.lua 2>"$scratch/harness-stderr" | true
+			echo "${PIPESTATUS[0]}" >"$scratch/harness-status"
+		) &
+	else
+		test-harness run --timeout 30 weapons.lua >/dev/null 2>"$scratch/harness-stderr" &
+	fi
+	harnessJob=$!
+	waitForCalls run $((runs + 1)) || {
+		echo "FAIL: test-harness for SIG$signal never called run" >&2
+		exit 1
+	}
+	status=0
+	if [ "$signal" = PIPE ]; then
+		echo '[TestFramework] Running fakePipeTest' >>"$COTN_LOG"
+		wait "$harnessJob"
+		status=$(cat "$scratch/harness-status")
+	else
+		kill "-$signal" "$harnessJob"
+		wait "$harnessJob" || status=$?
+	fi
+	expectHarness $((128 + $(kill -l "$signal"))) "test-harness: stopped the suite" "SIG$signal did not stop the suite"
+	if (($(stopCount) != stops + 1)); then
+		echo "FAIL: SIG$signal called no stop" >&2
+		exit 1
+	fi
 done
 
 # A code test file runs in a pass that installs every mod with code tests, and
