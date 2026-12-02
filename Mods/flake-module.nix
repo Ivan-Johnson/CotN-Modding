@@ -219,6 +219,16 @@ let
                                 touch "$out"
                         '';
 
+        # Runs TestFramework's suite verdicts that no self-test can show,
+        # under plain LuaJIT; see `Mods/LiveGame/test-test-framework-api.lua`.
+        testFrameworkApiTest =
+                pkgs.runCommand "cotn-test-framework-api-test" { nativeBuildInputs = [ pkgs.luajit ]; }
+                        ''
+                                cd ${./.}
+                                luajit LiveGame/test-test-framework-api.lua
+                                touch "$out"
+                        '';
+
         # Installs mods from the source tree (not the store, which only
         # sees git-tracked files) into the game as one bundle mod. Internal to
         # `liveGameRun`. See `Mods/LiveGame/install-mods.bash`.
@@ -382,6 +392,7 @@ in
                 claim-tests-layout = claimTestsLayout;
                 tests-own-no-runs = testsOwnNoRuns;
                 bytecode-api = bytecodeApiTest;
+                test-framework-api = testFrameworkApiTest;
                 ipc = ipcTest;
                 bundle-layout = bundleLayoutTest;
                 live-game-run = liveGameRunTest;

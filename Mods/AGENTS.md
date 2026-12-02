@@ -55,8 +55,11 @@ do not: each group's role and what it is coupled to.
   * `test-<name>.*`: the offline test of `<name>`, run by `nix flake check`,
     except `test-fake-game.bash`, the fake game those tests share.
     `test-itj-impure-tests.bash` tests `test-harness`'s own exits too.
-    `test-bytecode-api.lua` tests `ScrapeGameData/BytecodeApi.lua`, and
-    `test-ipc.py` with `test-ipc-game.lua` tests `IpcFramework`, both sides.
+    `test-bytecode-api.lua` tests `ScrapeGameData/BytecodeApi.lua`,
+    `test-test-framework-api.lua` tests the suite verdicts of
+    `TestFramework/api.lua` that no self-test can show without failing the
+    suite, and `test-ipc.py` with `test-ipc-game.lua` tests `IpcFramework`,
+    both sides.
     Changing one runs no live test (ADR 0008).
 * `flake-module.nix`: wires everything above into packages, checks, apps and
   the dev shell, and exports `liveGame` (`liveGameRun`) to
