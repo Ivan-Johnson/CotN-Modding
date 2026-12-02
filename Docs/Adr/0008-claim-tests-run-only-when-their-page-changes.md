@@ -42,9 +42,16 @@ on most commits and pushes.
   every test at full size, slow tests aside (below), so that the scope fails safe. The offline tests
   (`Mods/LiveGame/test-*`) are not harness: `nix flake check` runs them, and
   the live suite never reads them.
-* A push applies the same rule to each pushed commit. A manual
-  `build-release` applies it to the uncommitted changes to tracked files, or
-  to the last commit when there are none.
+* Amended later: a commit, and a manual `build-release`, apply the rule to
+  the paths where the tracked files differ from the nearest tree on HEAD's
+  first-parent line whose hook checks passed. A push applies it to each
+  pushed commit's changes against its first parent. When no path differs,
+  as for a message-only amend or an empty commit, no live test runs: the
+  tests already passed on those files. When there is no tree that passed to
+  compare with, and for a new branch's tip on a push, every test runs. An
+  earlier version scoped a manual run to the uncommitted changes, or else
+  the last commit, and guessed at amends from the committing process, so a
+  message-only amend could rerun every live test.
 * A game update changes no path in the repo, so it triggers no claim test.
   After an update, force a full run: `nix run .#itj-impure-tests -- --slow`.
 * Amended later: a slow test (`slow = true` in `registerTest`), such as

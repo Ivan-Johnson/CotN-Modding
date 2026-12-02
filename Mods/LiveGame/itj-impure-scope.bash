@@ -15,7 +15,8 @@
 #   sample, except those in the test files the other rules select.
 # * Any path no rule names runs everything at full size (slow tests aside,
 #   which only --slow plays in full), so a new kind of
-#   file fails safe. So does empty input (e.g. a message-only amend).
+#   file fails safe. So does empty input, which `build-release` never
+#   sends: when no path changed, it skips the live tests itself.
 #
 # Usage: itj-impure-scope [REPO_ROOT] <paths
 #        itj-impure-scope --harness-paths

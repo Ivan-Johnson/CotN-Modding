@@ -41,11 +41,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796168679,
-        "narHash": "sha256-aNJFdiz80kI9+jc7EyaziQEuhMbbbNwE7Ry9bknVS9o=",
+        "lastModified": 1796177766,
+        "narHash": "sha256-urdOKQiUwg6ohc3BiLg3W4gzUPLzsSA664ls7LaU/B0=",
         "ref": "refs/heads/mainline",
-        "rev": "ae9f30a04272d7a51bfb25a04aab0c368b81a2c1",
-        "revCount": 2832,
+        "rev": "0bd28ff01413de99d72973814fb5dbfcc8159c78",
+        "revCount": 2834,
         "type": "git",
         "url": "https://github.com/Ivan-Johnson/DevTools.git"
       },
