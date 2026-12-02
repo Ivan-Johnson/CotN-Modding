@@ -74,9 +74,7 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
       secretRoom: e.g. "TravelRune2", the secret room of the run's first
         level, which no later level then has;
       boss: a Boss.Type for every boss level;
-      extraMode: an ExtraMode.Type to play in; every other extra mode is off;
-      options: function(options), edits each level's generation options;
-      sequence: function(sequence), edits the run's level sequence.
+      extraMode: an ExtraMode.Type to play in; every other extra mode is off.
     Each applies to this test's runs only, however the test ends.
   character (string?)     - entity type name to play as (default "Cadence");
     without a default, a test would play whoever the previous test played
@@ -488,10 +486,9 @@ local function runNextTest()
 	startWhenIdle = true
 end
 
--- Applies the current run's levelGen and the test's character to each level,
--- and fails the test if its levelGen's options change the level's seed, which
--- the run seed sets. A handler of a test file's own could run before or
--- after this one, so a test changes generation only through its levelGen.
+-- Applies the current run's levelGen and the test's character to each level.
+-- A handler of a test file's own could run before or after this one, so a
+-- test changes generation only through its levelGen.
 event.levelGenerate.add("TestFrameworkConfigureLevel", {}, function(ev)
 	local options = ev.options
 	if not options or not currentTest then
@@ -509,13 +506,6 @@ event.levelGenerate.add("TestFrameworkConfigureLevel", {}, function(ev)
 	if run.boss and options.boss then
 		options.boss = run.boss
 	end
-	if run.options then
-		local seed = options.seed
-		run.options(options)
-		if options.seed ~= seed then
-			currentTest.seedError = "levelGen.options changed a level's seed; set levelGen.seed instead"
-		end
-	end
 end)
 
 -- Pins the run seed of every test's run, so the run's level sequence and
@@ -530,8 +520,8 @@ event.levelSequenceUpdate.add("TestFrameworkSeedRun", { order = "initSeed", sequ
 	ev.options.seed = runSeed(currentRun)
 end)
 
--- Applies the current run's secretRoom and sequence hook, after the game has
--- placed its own secret rooms.
+-- Applies the current run's secretRoom, after the game has placed its own
+-- secret rooms.
 event.levelSequenceUpdate.add("TestFrameworkConfigureSequence", { order = "secretRooms", sequence = 1000 }, function(ev)
 	local run = currentTest and currentRun
 	if not run then
@@ -540,18 +530,6 @@ event.levelSequenceUpdate.add("TestFrameworkConfigureSequence", { order = "secre
 	if run.secretRoom then
 		for index, level in ipairs(ev.sequence) do
 			level.secretRoom = index == 1 and run.secretRoom or nil
-		end
-	end
-	if run.sequence then
-		local seeds = {}
-		for index, level in ipairs(ev.sequence) do
-			seeds[index] = level.seed
-		end
-		run.sequence(ev.sequence)
-		for index, level in ipairs(ev.sequence) do
-			if level.seed ~= seeds[index] then
-				currentTest.seedError = "levelGen.sequence changed a level's seed; set levelGen.seed instead"
-			end
 		end
 	end
 end)
@@ -893,10 +871,6 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 	-- Running the queue here would print the completion line again on every
 	-- level the player loads, which reads as a fresh suite passing.
 	if not test or test.runStart ~= "accepted" then
-		return
-	end
-	if test.seedError then
-		finishTest(test, test.seedError)
 		return
 	end
 	local run = currentRun

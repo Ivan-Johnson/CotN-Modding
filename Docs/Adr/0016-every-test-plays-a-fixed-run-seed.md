@@ -10,8 +10,10 @@ randomness.
 The framework now pins the **Run seed** instead: a `levelSequenceUpdate`
 handler, ordered before the game's `initSeed`, sets the sequence's seed, and
 the sequence and every level in it come from it. Its `levelGenerate`
-handler no longer sets a seed; it fails a test whose levelGen's `options`
-change a level's seed behind the test's back.
+handler no longer sets a seed. A levelGen has no hook that edits a level's
+generation options or the level sequence, and `nix flake check` fails a test
+file that adds a `levelGenerate` or `levelSequenceUpdate` handler of its
+own, so a test cannot change a level's seed behind its back.
 
 * Each natural levelGen names its seed: `levelGen.seed` is required, an
   integer, with no default and no function form. A test that relies on a

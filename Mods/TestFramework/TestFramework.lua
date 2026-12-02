@@ -346,34 +346,6 @@ for name, case in pairs({
 	})
 end
 
--- A levelGen's options cannot generate a level from another seed.
-api.registerTest({
-	name = "levelGenOptionsCannotReseed",
-	levelGen = {
-		type = "natural",
-		seed = SEED,
-		options = function(options)
-			options.seed = OTHER_SEED
-		end,
-	},
-	expectFail = "changed a level's seed",
-	onLoad = function() end,
-})
-
--- Nor can its sequence.
-api.registerTest({
-	name = "levelGenSequenceCannotReseed",
-	levelGen = {
-		type = "natural",
-		seed = SEED,
-		sequence = function(sequence)
-			sequence[1].seed = OTHER_SEED
-		end,
-	},
-	expectFail = "changed a level's seed",
-	onLoad = function() end,
-})
-
 -- A later level of an empty run is empty too, once it has settled.
 api.registerTest({
 	name = "emptyRunLaterLevelIsEmpty",
