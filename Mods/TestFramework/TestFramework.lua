@@ -276,7 +276,8 @@ api.registerTest({
 -- The run's level sequence and its first level, as a string.
 local function runFingerprint()
 	local parts = {}
-	for index, level in ipairs(api.levelSequence()) do
+	local sequence = assert(api.levelSequence(), "the run has a level sequence")
+	for index, level in ipairs(sequence) do
 		parts[#parts + 1] = string.format("%d:%s/%s", index, tostring(level.secretRoom), tostring(level.boss))
 	end
 	local tiles = {}

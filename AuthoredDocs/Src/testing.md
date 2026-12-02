@@ -20,9 +20,10 @@ question:
    and last changed, its extreme), not each change: a value that drifts, such
    as the music's pitch, otherwise floods the output. On the beat,
    `fixtures.timeline` records when each watched value changed.
-2. Lint with `luacheck --config Mods/.luacheckrc Mods`. It catches syntax
-   errors and undefined globals in seconds; the live game only reports them
-   after a full install and reload.
+2. Check with `nix run .#lua-check`. It catches syntax errors, undefined
+   globals and misspelled fields of the game's modules and the test framework
+   in seconds; the live game only reports them after a full install and
+   reload.
 3. Run just that test: `nix run .#itj-impure-tests -- <testName>`. It plays
    the same run as in the full suite. It takes one name;
    `-- --help` lists the other forms. To run every test registered by some

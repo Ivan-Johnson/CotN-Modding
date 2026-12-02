@@ -1,9 +1,15 @@
 # The Mods context's flake outputs: the mod zips, the offline checks (lint,
 # layout, and each test-*.lua / test-*.bash), the live-game-run,
-# itj-impure-tests and itj-impure-scope apps, and the dev shell, whose
+# itj-impure-tests, itj-impure-scope and lua-check apps, and the dev shell, whose
 # shellHook locates the game's log and mods directory. `liveGame` is the part
 # GameData reuses to run a mod in the live game.
-{ pkgs }:
+{
+        pkgs,
+        # The game data (`GameData/`) and the raw official docs, which the
+        # Lua stubs are generated from.
+        gameData,
+        official,
+}:
 let
         mkModZip =
                 name: drvName:
@@ -27,16 +33,63 @@ let
         # program on the host (ADR 0010).
         ipcFrameworkZip = mkModZip "IpcFramework" "ipc-framework-zip";
 
-        # Static analysis of every mod's Lua, catching syntax errors and
-        # undefined globals (e.g. a typo'd event name) without needing the
-        # game itself. `Mods/.luacheckrc` declares the globals Synchrony
-        # injects into mods, such as `event`.
-        modsLuaLint =
-                pkgs.runCommand "cotn-mods-luacheck" { nativeBuildInputs = [ pkgs.luaPackages.luacheck ]; }
-                        ''
-                                luacheck --config ${./.luacheckrc} ${./.}
-                                touch "$out"
-                        '';
+        # Stubs of the game's Lua modules, for lua-language-server; see
+        # `Mods/LiveGame/lua-stubs.py`.
+        luaStubs = pkgs.runCommand "cotn-lua-stubs" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+                python3 ${./LiveGame/lua-stubs.py} \
+                        ${gameData}/module-apis.json \
+                        ${official}/vortexbuffer.com/synchrony/docs/modules \
+                        "$out"
+        '';
+
+        # Every default lua-language-server diagnostic fails `lua-check`,
+        # except these two: `need-check-nil` flags every use of a value an
+        # API may return nil for, and `redundant-parameter` every extra
+        # argument to a stub that names its parameters. Synchrony injects
+        # `event` into every mod.
+        luaCheckConfig = pkgs.writeText "lua-check.json" (
+                builtins.toJSON {
+                        "runtime.version" = "LuaJIT";
+                        # From the workspace, `Mods/`: `require "TestFramework.api"`.
+                        "runtime.path" = [ "?.lua" ];
+                        # In a library, the stubs are not checked themselves.
+                        "workspace.library" = [ "${luaStubs}" ];
+                        "workspace.checkThirdParty" = false;
+                        "diagnostics.globals" = [ "event" ];
+                        "diagnostics.disable" = [
+                                "need-check-nil"
+                                "redundant-parameter"
+                        ];
+                        "diagnostics.severity" = {
+                                "unused-local" = "Error";
+                                "redefined-local" = "Error";
+                                "lowercase-global" = "Error";
+                        };
+                }
+        );
+
+        # Static analysis of every mod's Lua against the game's API, catching
+        # e.g. a misspelled event, module function or enumeration entry
+        # without needing the game itself; see `Mods/LiveGame/lua-check.bash`.
+        luaCheck = pkgs.writeShellApplication {
+                name = "lua-check";
+                runtimeInputs = [
+                        pkgs.coreutils
+                        pkgs.gawk
+                        pkgs.git
+                        pkgs.gnugrep
+                        pkgs.gnused
+                        pkgs.jq
+                        pkgs.lua-language-server
+                ];
+                runtimeEnv.LUA_CHECK_CONFIG = luaCheckConfig;
+                text = builtins.readFile ./LiveGame/lua-check.bash;
+        };
+
+        modsLuaCheck = pkgs.runCommand "cotn-mods-lua-check" { nativeBuildInputs = [ luaCheck ]; } ''
+                lua-check ${./.}
+                touch "$out"
+        '';
 
         bundleLuajit = pkgs.luajit.withPackages (p: [ p.cjson ]);
 
@@ -324,7 +377,7 @@ in
         };
 
         checks = {
-                mods-lua-lint = modsLuaLint;
+                mods-lua-check = modsLuaCheck;
                 mods-layout = modsLayout;
                 claim-tests-layout = claimTestsLayout;
                 tests-own-no-runs = testsOwnNoRuns;
@@ -355,6 +408,12 @@ in
                         meta.description = "Rsync mods into the game's local mods directory and run its automated test suite";
                 };
 
+                lua-check = {
+                        type = "app";
+                        program = "${luaCheck}/bin/lua-check";
+                        meta.description = "Check every mod's Lua against the game's API with lua-language-server: nix run .#lua-check -- [MODS_DIR]";
+                };
+
                 itj-impure-scope = {
                         type = "app";
                         program = "${impureScope}/bin/itj-impure-scope";
@@ -374,7 +433,9 @@ in
                         pkgs.unzip
 
                         # For checking mod Lua before a live reload
-                        pkgs.luaPackages.luacheck
+                        luaCheck
+                        # For an editor, with lua-check's stubs as its library.
+                        pkgs.lua-language-server
                         pkgs.luajit
                 ];
                 shellHook = ''

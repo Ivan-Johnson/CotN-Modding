@@ -351,6 +351,9 @@ local function noBeatScene(name, builder)
 	})
 end
 
-return {
+---@class TestFramework.steps
+local M = {
 	noBeat = { scene = noBeatScene },
 }
+
+return M

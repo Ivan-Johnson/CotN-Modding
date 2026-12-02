@@ -346,7 +346,6 @@ end
 -- Defined once and reused for every queued test's session (Tick.delay's
 -- result must be bound to a global variable, and re-created wrapper closures
 -- reusing that same global confuse its binding check).
--- luacheck: globals TestFramework_startGameSession
 TestFramework_startGameSession = Tick.delay(function()
 	-- Force every extra mode off, since e.g. All Characters Mode replaces
 	-- the level's exit with one staircase per remaining character, which
@@ -1098,7 +1097,8 @@ Ipc.rpc({
 	end,
 })
 
-return {
+---@class TestFramework.api
+local M = {
 	afterTicks = afterTicks,
 	atBeat = atBeat,
 	atMusicTime = atMusicTime,
@@ -1113,3 +1113,5 @@ return {
 	send = send,
 	waitForFiles = waitForFiles,
 }
+
+return M

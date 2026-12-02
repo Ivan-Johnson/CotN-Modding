@@ -12,9 +12,8 @@ official docs do not state, on CotN 4.2.1.
   Defer such calls to inside a handler instead.
 * For deferred calls, use `Tick.delay(func)` like so:
   ```lua
-  -- luacheck: globals myDelayedCall
-  myDelayedCall = Tick.delay(function() ... end)
-  myDelayedCall()
+  MyMod_delayedCall = Tick.delay(function() ... end)
+  MyMod_delayedCall()
   ```
   Define the wrapper once and reuse the same global for every deferred call
   (e.g. one per test in a suite): the sandbox rejects dynamically creating new

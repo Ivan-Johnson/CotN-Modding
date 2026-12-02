@@ -94,7 +94,6 @@ local NO_ENEMY_COLOR = Color.rgba(255, 255, 0, 96)
 -- {x, y, frightening} tiles, where frightening says whether the tile held a
 -- Hostile enemy. Gameplay state, so a snapshot variable,
 -- which must be a global.
--- luacheck: globals FrightDeathZones
 FrightDeathZones = Snapshot.levelVariable({}, true)
 
 -- Calls fn(character, marv) for each living Marv and the Muriel player he follows.

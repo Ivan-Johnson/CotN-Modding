@@ -158,8 +158,8 @@ bloodShopScene("bloodShopBuy", function(shop)
 	for slot = 1, 3 do
 		costs[slot] = healthCost(shop.wares[slot])
 	end
-	costs = table.concat(costs, ",")
-	assert(costs == "3,2,2", "prices " .. costs)
+	local prices = table.concat(costs, ",")
+	assert(prices == "3,2,2", "prices " .. prices)
 	assert(health() == 12, "Cadence starts the single-zone run on 12 health, has " .. health())
 	local p = shop.wares[1].position
 	return p.x, p.y + 1

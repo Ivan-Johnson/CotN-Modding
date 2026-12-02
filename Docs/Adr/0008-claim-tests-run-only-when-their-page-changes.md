@@ -33,8 +33,8 @@ on most commits and pushes.
   scripts in `Mods/LiveGame/`, `Mods/flake-module.nix`, `flake.nix`,
   `flake.lock`) runs every test, statistical tests aside (ADR 0017). A path
   that no list names does the same, so that the scope fails safe. The offline tests
-  (`Mods/LiveGame/test-*`) are not harness: `nix flake check` runs them, and
-  the live suite never reads them.
+  (`Mods/LiveGame/test-*`) and the Lua check (`Mods/LiveGame/lua-*`) are not
+  harness: `nix flake check` runs them, and the live suite never reads them.
 * Amended later: a commit, and a manual `build-release`, apply the rule to
   the paths where the tracked files differ from the nearest tree on HEAD's
   first-parent line whose hook checks passed. A push applies it to each

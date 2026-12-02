@@ -36,7 +36,7 @@ do not: each group's role and what it is coupled to.
 * `ScrapeGameData/`: the GameData context's scraper. Its `DATA` log lines are
   a format shared with `GameData/reassemble-scrape.bash`.
 * `LiveGame/`: the tooling that installs mods into the game and runs the
-  live tests, plus the offline tests. It is not a mod.
+  live tests, plus the offline tests and the Lua check. It is not a mod.
   * `live-game-run.bash`: the one way to drive the live game (ADR 0009). It
     locks the game, installs, reloads, checks that the game loaded the
     install, and waits for a log line or runs a COMMAND, such as
@@ -49,6 +49,9 @@ do not: each group's role and what it is coupled to.
     `live-game-run ... -- test-harness run`. It parses the result lines
     `TestFramework/api.lua` prints. `itj-impure-scope.bash`
     decides when `build-release` runs it.
+  * `lua-check.bash`: the `lua-check` check and app, which checks every
+    mod's Lua with lua-language-server against stubs of the game's modules
+    that `lua-stubs.py` writes from the game data and the official docs.
   * `test-<name>.*`: the offline test of `<name>`, run by `nix flake check`,
     except `test-fake-game.bash`, the fake game those tests share.
     `test-itj-impure-tests.bash` tests `test-harness`'s own exits too.

@@ -32,7 +32,11 @@
                         system = "x86_64-linux";
                         pkgs = import nixpkgs { inherit system; };
 
-                        mods = import ./Mods/flake-module.nix { inherit pkgs; };
+                        mods = import ./Mods/flake-module.nix {
+                                inherit pkgs;
+                                official = cotn-docs-official;
+                                gameData = cotn-docs-game-data;
+                        };
 
                         docDownloader = import ./DocDownloader/flake-module.nix {
                                 inherit pkgs;

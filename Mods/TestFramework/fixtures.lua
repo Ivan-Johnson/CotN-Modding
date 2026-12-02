@@ -502,7 +502,8 @@ local function scene(spec)
 	})
 end
 
-return {
+---@class TestFramework.fixtures
+local M = {
 	assertAllPresent = assertAllPresent,
 	assertAt = assertAt,
 	assertRowBelow = assertRowBelow,
@@ -530,3 +531,5 @@ return {
 	wallColumn = wallColumn,
 	zoneCensus = zoneCensus,
 }
+
+return M

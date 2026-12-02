@@ -49,6 +49,7 @@ expect none Mods/HelloWorld/notes.md
 expect none Mods/LiveGame/test-live-game-run.bash Mods/LiveGame/test-itj-impure-tests.bash
 expect none Mods/LiveGame/test-itj-impure-scope.bash
 expect none Mods/LiveGame/test-bundle-layout.lua Mods/LiveGame/test-bytecode-api.lua
+expect none Mods/LiveGame/lua-check.bash Mods/LiveGame/lua-stubs.py
 
 # A claim test file runs when it or its page changes, and not when it is gone.
 expect weapons.lua Mods/ClaimTests/weapons.lua

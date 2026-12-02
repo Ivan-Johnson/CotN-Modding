@@ -54,7 +54,6 @@ local DEFAULT_TIMEOUT_SECONDS = 5
 local LINE_PATTERN = "^([%w_-]+) (%a+) ?(.*)$"
 
 -- Each channel's state, by in-file path, kept across reloads.
--- luacheck: globals IpcFramework_channels
 IpcFramework_channels = {}
 
 -- The open channels, by in-file path; a reload of a mod opens its channels

@@ -24,7 +24,8 @@ ffi.cdef([[
 local modsSource, gameMods, logPath, control = unpack(arg)
 
 local function now()
-	local spec = ffi.new("struct timespec")
+	-- LuaLS cannot read the cdef, so it would flag the struct's fields.
+	local spec = ffi.new("struct timespec") --[[@as { tv_sec: integer, tv_nsec: integer }]]
 	ffi.C.clock_gettime(1, spec)
 	return tonumber(spec.tv_sec) + tonumber(spec.tv_nsec) / 1e9
 end
