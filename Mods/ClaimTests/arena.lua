@@ -10,11 +10,10 @@ local fixtures = require "TestFramework.fixtures"
 
 local player = fixtures.player
 
--- The fixed seed does not fix the level's secret room: the run's random seed
--- picks it, if any. So each test's run has the arena (TravelRune2) forced
--- onto its first level.
+-- Which secret room a level has depends on the run seed, so each test's run
+-- has the arena (TravelRune2) forced onto its first level.
 local function arenaLevel(zone)
-	return { type = "natural", zone = zone, secretRoom = "TravelRune2" }
+	return { type = "natural", seed = 20240101, zone = zone, secretRoom = "TravelRune2" }
 end
 
 -- The arena's two runes: the one on the room's floor, and the one under the

@@ -442,7 +442,7 @@ testsApi.registerTest({
 -- only the Slime2s, which always act, move while the player idles.
 testsApi.registerTest({
 	name = "enemyNaturalEnemiesFollowTheRules",
-	levelGen = { type = "natural" },
+	levelGen = { type = "natural", seed = 20240101 },
 	noBeat = true,
 	async = true,
 	onLoad = function(_, finish)

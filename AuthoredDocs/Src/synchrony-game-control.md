@@ -67,10 +67,22 @@ Synchrony API 4.2.1, unless a bullet bounds it further.
   start is still pending: until that run's first level has loaded,
   `GameSession.hasPendingTransition()` is true, though
   `CurrentLevel.isLoading()` is false.
-* A `levelGenerate` handler that sets `ev.options.seed` pins the level's
-  layout: two runs with one seed gave identical tiles, another seed did not.
-  The `Starting Single Zone run with seed` log line still shows a random
-  number, so compare tiles. Entity ids differ between such runs, so match
+* A `levelSequenceUpdate` handler at `{ order = "initSeed", sequence =
+  -1000 }` that sets `ev.options.seed` pins the whole run: its level
+  sequence (each level's secret room, the bosses) and every level's tiles.
+  It must run before the game's `initSeed` handler, which seeds the
+  sequence's random generator from that field. Each level of that sequence
+  carries the seed, which `CurrentLevel.getSeed()` reports. Rolls made during
+  play, such as a shrine of chance's drops, still differ between two runs of
+  one seed.
+* `GameSession.start({seed = N})` and `NetRNG.setSeed` do not pin an
+  AllZones or SingleZone run. The `AllZonesSeeded` mode pins one, but it is
+  a mode of its own, with no single-zone form.
+* A `levelGenerate` handler that sets `ev.options.seed` pins that level's
+  layout, but not its secret room, which comes from the sequence.
+* Whatever pins the seed, `RNG.getDungeonSeed()`, `NetRNG.getSeed()` and the
+  `Starting Single Zone run with seed` log line still show a random number,
+  so compare tiles. Entity ids differ between two runs of one seed, so match
   entities by type and tile.
 * Inputs queued back to back make enemies skip a move about every 24 beats.
   Wait at least 25 ticks after each input resolves (`api.play` waits 30);

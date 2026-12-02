@@ -13,11 +13,14 @@ local player = fixtures.player
 local health = fixtures.health
 local assertAt = fixtures.assertAt
 
--- The fixed seed does not fix the level's secret room: the run's random seed
--- picks it, and sometimes picks the glass shop. So a glass shop test's run has
--- the first level's secret room forced to the glass shop (TravelRune4).
+-- The run seed of every natural level here.
+local SEED = 20240101
+
+-- Which secret room a level has depends on the run seed, so a glass shop
+-- test's run has the first level's secret room forced to the glass shop
+-- (TravelRune4).
 local function glassShopLevel(zone)
-	return { type = "natural", zone = zone, mode = "SingleZone", secretRoom = "TravelRune4" }
+	return { type = "natural", seed = SEED, zone = zone, mode = "SingleZone", secretRoom = "TravelRune4" }
 end
 
 local function findKeeper(typeName)
@@ -129,7 +132,7 @@ end
 -- room, whichever one the run picked, may hold wares of its own.
 testsApi.registerTest({
 	name = "glassShopRegularShopFullPrice",
-	levelGen = { type = "natural", mode = "SingleZone" },
+	levelGen = { type = "natural", seed = SEED, mode = "SingleZone" },
 	onLoad = function()
 		local keeper = assert(findKeeper("Shopkeeper"), "the level has a regular shop")
 		local kx, ky = keeper.position.x, keeper.position.y

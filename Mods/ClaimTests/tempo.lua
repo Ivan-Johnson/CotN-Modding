@@ -58,7 +58,13 @@ local function tempoTest(name, fields, onLoad)
 	testsApi.registerTest({
 		name = name,
 		character = fields.character,
-		levelGen = { type = "natural", zone = fields.zone, extraMode = fields.extraMode, mode = "SingleZone" },
+		levelGen = {
+			type = "natural",
+			seed = 20240101,
+			zone = fields.zone,
+			extraMode = fields.extraMode,
+			mode = "SingleZone",
+		},
 		async = true,
 		timeoutTicks = 30000,
 		onLoad = function(_, finish)

@@ -26,7 +26,9 @@ reusable across multiple mods, and means a mod under test never needs to
 declare a dependency on this test-only mod, so players installing it don't
 need this mod installed too.
 ]]
-local FIXED_SEED = 20240101
+-- The run seed of every empty-level run. A natural levelGen names its own,
+-- with no default (Docs/Adr/0016).
+local EMPTY_RUN_SEED = 20240101
 
 -- Ticks since the suite loaded, counted by the TestFrameworkTimers handler.
 -- The Synchrony sandbox has no os library (os.clock and os.time are missing),
@@ -56,12 +58,17 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
     { type = "empty", mode = ... }, the test plays the empty level: the
     run's first floor, every tile LevelBorder but the player's own Floor, no
     entity but the player and what it holds. mode is as below. Carve floor
-    with fixtures.openArena. Only that first level is empty: a later one the
-    test goes to is generated from FIXED_SEED. With
+    with fixtures.openArena. Every later level the run loads, e.g. through
+    GameSession.goToLevel, is emptied the same way in the framework's
+    levelLoad handler, and its late entities deleted within a few ticks: a
+    test that waits for the level's number and then lets it settle, as the
+    emptyRunLaterLevelIsEmpty self-test does, finds it empty. With
     { type = "natural", ... }, it plays the levels the game generates, from
     these fields:
-      seed: the seed of every level, or function(options) returning one
-        (default FIXED_SEED);
+      seed (integer, required): the run seed. The run's level sequence
+        (each level's secret room, its bosses) and every level in it are
+        generated from it, so one seed plays the same run every time.
+        Copies hypothesis's @seed, with no default (Docs/Adr/0016);
       zone (default 1), floor (default 1): the level the test starts on;
       mode: "AllZones" (default) or "SingleZone";
       secretRoom: e.g. "TravelRune2", the secret room of the run's first
@@ -114,9 +121,10 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
     last test's level; only a self-test of this framework that needs the
     game left in some state may. An error in it fails the test without
     starting a run
-  onLoad (function(fixedSeed, finish), required unless beforeRun sets it)
+  onLoad (function(seed, finish), required unless beforeRun sets it)
     - runs once the level has loaded (and, for the empty level, emptied),
-      and is passed FIXED_SEED; call the builtin assert(condition, reason) once per
+      and is passed its run's seed: its levelGen's, or the empty level's
+      fixed one; call the builtin assert(condition, reason) once per
       assertion. A failing assert aborts the rest of this test's onLoad
       (later assertions in the same test are skipped, since they may rely on
       the failed one having held). To report a value, call
@@ -136,6 +144,17 @@ end
 -- for a test with no levelGen or no mode.
 local function runMode(run)
 	return run and run.mode or "AllZones"
+end
+
+-- Whether a run (a levelGen, or nil) plays the levels the game generates
+-- rather than the empty level.
+local function isNatural(run)
+	return run ~= nil and run.type == "natural"
+end
+
+-- The seed a run (a levelGen, or nil) is generated from.
+local function runSeed(run)
+	return isNatural(run) and run.seed or EMPTY_RUN_SEED
 end
 
 local tests = {}
@@ -270,6 +289,24 @@ local function emptyLevelGenExtra(levelGen)
 	return nil
 end
 
+local function isInteger(value)
+	return type(value) == "number" and value % 1 == 0
+end
+
+-- Why a test's levelGen (or nil) is malformed, or nil if it is well formed.
+local function levelGenError(levelGen)
+	if levelGen == nil then
+		return nil
+	elseif levelGen.type == "empty" then
+		return emptyLevelGenExtra(levelGen)
+	elseif levelGen.type ~= "natural" then
+		return 'levelGen.type must be "natural" or "empty"'
+	elseif not isInteger(levelGen.seed) then
+		return "a natural levelGen names its run seed: levelGen.seed, an integer"
+	end
+	return nil
+end
+
 local function registerTest(test)
 	assert(type(test.name) == "string", "registerTest requires a name")
 	assert(
@@ -280,13 +317,7 @@ local function registerTest(test)
 	-- other tests from registering.
 	local expectFailType = type(test.expectFail)
 	local malformed = test.zone ~= nil and "zone is levelGen.zone now"
-		or test.levelGen ~= nil
-			and test.levelGen.type ~= "natural"
-			and test.levelGen.type ~= "empty"
-			and 'levelGen.type must be "natural" or "empty"'
-		or test.levelGen ~= nil
-			and test.levelGen.type == "empty"
-			and emptyLevelGenExtra(test.levelGen)
+		or levelGenError(test.levelGen)
 		or expectFailType ~= "nil"
 			and expectFailType ~= "boolean"
 			and expectFailType ~= "string"
@@ -438,7 +469,7 @@ local function prepareTest(test)
 	if type(test.onLoad) ~= "function" then
 		return "beforeRun set no onLoad"
 	end
-	return nil
+	return levelGenError(test.levelGen)
 end
 
 local function runNextTest()
@@ -477,19 +508,16 @@ local function runNextTest()
 	startWhenIdle = true
 end
 
--- Pins the seed every test's level is generated with, which is what
--- CurrentLevel.getSeed() reports and what determines level layout, and
--- applies the current run's levelGen and the test's character. A handler of
--- a test file's own could run before or after this one, so a test changes
--- generation only through its levelGen.
+-- Applies the current run's levelGen and the test's character to each level,
+-- and fails the test if its levelGen's options change the level's seed, which
+-- the run seed sets. A handler of a test file's own could run before or
+-- after this one, so a test changes generation only through its levelGen.
 event.levelGenerate.add("TestFrameworkConfigureLevel", {}, function(ev)
 	local options = ev.options
 	if not options or not currentTest then
 		return
 	end
 	local run = currentRun or {}
-	local seed = run.seed or FIXED_SEED
-	options.seed = type(seed) == "function" and seed(options) or seed
 	local zone = run.zone or (runMode(run) == "SingleZone" and 1 or nil)
 	if zone then
 		options.zone = zone
@@ -502,8 +530,24 @@ event.levelGenerate.add("TestFrameworkConfigureLevel", {}, function(ev)
 		options.boss = run.boss
 	end
 	if run.options then
+		local seed = options.seed
 		run.options(options)
+		if options.seed ~= seed then
+			currentTest.seedError = "levelGen.options changed a level's seed; set levelGen.seed instead"
+		end
 	end
+end)
+
+-- Pins the run seed of every test's run, so the run's level sequence and
+-- every level in it are the same each time. It must run before the game's
+-- initSeed, which builds the sequence's random generator from options.seed;
+-- GameSession.start's seed is ignored in AllZones and SingleZone runs. With
+-- no test running, the player's own runs stay random.
+event.levelSequenceUpdate.add("TestFrameworkSeedRun", { order = "initSeed", sequence = -1000 }, function(ev)
+	if not currentTest or not ev.options then
+		return
+	end
+	ev.options.seed = runSeed(currentRun)
 end)
 
 -- Applies the current run's secretRoom and sequence hook, after the game has
@@ -519,7 +563,16 @@ event.levelSequenceUpdate.add("TestFrameworkConfigureSequence", { order = "secre
 		end
 	end
 	if run.sequence then
+		local seeds = {}
+		for index, level in ipairs(ev.sequence) do
+			seeds[index] = level.seed
+		end
 		run.sequence(ev.sequence)
+		for index, level in ipairs(ev.sequence) do
+			if level.seed ~= seeds[index] then
+				currentTest.seedError = "levelGen.sequence changed a level's seed; set levelGen.seed instead"
+			end
+		end
 	end
 end)
 
@@ -768,7 +821,7 @@ end
 -- async test's outcome is logged when it calls finish instead.
 local function runTest(test)
 	if test.async then
-		local ok, err = pcall(test.onLoad, FIXED_SEED, function(message)
+		local ok, err = pcall(test.onLoad, runSeed(test.levelGen), function(message)
 			finishTest(test, message)
 		end)
 		if not ok then
@@ -776,7 +829,7 @@ local function runTest(test)
 		end
 		return
 	end
-	local ok, err = pcall(test.onLoad, FIXED_SEED)
+	local ok, err = pcall(test.onLoad, runSeed(test.levelGen))
 	report(test, not ok and err or nil)
 end
 
@@ -834,21 +887,21 @@ local function startTest(test)
 	end
 end
 
--- Starts test once the empty level holds only the player. An all-zones
--- run's intro label, LabelFadingIntroductory, spawns after the level loads,
--- so delete again whatever appeared while the deletions took effect.
--- How many times startOnEmptyLevel deletes late entities before it starts
--- the test anyway, whose own checks then see what is left.
+-- How many times whenEmptied deletes late entities before it calls back
+-- anyway, so that the test's own checks see what is left.
 local EMPTY_RETRIES = 10
 
-local function startOnEmptyLevel(test, retries)
+-- Calls andThen once the emptied level holds only the player. An all-zones
+-- run's intro label, LabelFadingIntroductory, spawns after the level loads,
+-- so delete again whatever appeared while the deletions took effect.
+local function whenEmptied(andThen, retries)
 	afterTicks(EMPTY_SETTLE_TICKS, function()
 		retries = retries or 0
 		if retries < EMPTY_RETRIES and deleteAllButThePlayer() > 0 then
-			startOnEmptyLevel(test, retries + 1)
+			whenEmptied(andThen, retries + 1)
 			return
 		end
-		startTest(test)
+		andThen()
 	end)
 end
 
@@ -862,8 +915,19 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 	if not test or test.runStart ~= "accepted" then
 		return
 	end
+	if test.seedError then
+		finishTest(test, test.seedError)
+		return
+	end
+	local run = currentRun
 	if test.started then
-		-- A level change during an async test is part of that test.
+		-- A level change during an async test is part of that test, and on
+		-- an empty run the new level is empty too.
+		if not isNatural(run) then
+			emptyLevel()
+			-- Nothing waits on it: the test polls for the level itself.
+			whenEmptied(function() end)
+		end
 		return
 	end
 	-- Fail a test whose player is the wrong character, rather than run it as
@@ -875,7 +939,6 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 		finishTest(test, string.format("the player spawned as %s, not %s", tostring(spawnedAs), character))
 		return
 	end
-	local run = currentRun
 	if run and CurrentLevel.getNumber() ~= startLevel(run) then
 		-- A level change issued during the load is lost, so wait a little.
 		if not test.levelRequested then
@@ -888,12 +951,14 @@ event.levelLoad.add("TestFrameworkRunOnLoad", { order = "extraEntities", sequenc
 	end
 	test.started = true
 	applyTempo(test)
-	if run and run.type == "natural" then
+	if isNatural(run) then
 		startTest(test)
 		return
 	end
 	emptyLevel()
-	startOnEmptyLevel(test)
+	whenEmptied(function()
+		startTest(test)
+	end)
 end)
 
 -- Ticks a new run must go without another level load before newRun calls
@@ -905,12 +970,14 @@ local NEW_RUN_SETTLE_TICKS = 100
 Starts a new run from levelGen, a natural levelGen (see the test table) that
 starts on floor 1, in place of the run the test plays, and calls andThen()
 once its first level has loaded and settled. Use it for a test that plays
-several runs, such as a survey; levelGen applies until the test ends or calls
-newRun again.
+several runs, such as a survey, each from a seed of its own: a survey takes
+them from fixtures.seedRange, and a natural test that passes its onLoad's
+seed replays its own run. levelGen applies until the test ends or calls newRun again.
 ]]
 local function newRun(levelGen, andThen)
 	assert(currentTest and currentTest.started, "newRun may only be called from a running test")
 	assert(levelGen.type == "natural", "newRun takes a natural levelGen")
+	assert(isInteger(levelGen.seed), "newRun takes a run seed, levelGen.seed: give each run of a survey its own")
 	assert((levelGen.floor or 1) == 1, "newRun starts on floor 1")
 	currentRun = levelGen
 	local loadsBefore = levelLoads

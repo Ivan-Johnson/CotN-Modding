@@ -9,7 +9,7 @@ testsApi.registerTest({
 	async = true,
 	timeoutTicks = 12000,
 	onLoad = function(_, finish)
-		fixtures.zoneCensus(2, 8, false, function(census)
+		fixtures.zoneCensus(2, fixtures.seedRange(1, 8), false, function(census)
 			fixtures.assertAllPresent(census.tiles, { "Grass1", "Grass2", "Grass3", "Tar" }, "tile")
 			fixtures.assertAllPresent(census.entities, {
 				"BounceTrapOmni", "Mushroom", "Mushroom2", "MushroomExploding", "MushroomLight",

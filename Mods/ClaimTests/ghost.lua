@@ -1,6 +1,4 @@
-local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Inventory = require "necro.game.item.Inventory"
 local Tile = require "necro.game.tile.Tile"
 
@@ -322,60 +320,49 @@ end, { "right", "right", "right", "right", "right", "right", "right", "right", "
 -- player turns away, and dies to the turn back.
 testsApi.registerTest({
 	name = "naturalGhostFollowsTheRules",
-	levelGen = { type = "empty", mode = "SingleZone" },
+	-- Level 3 has ghosts.
+	levelGen = { type = "natural", seed = 20240101, floor = 3, mode = "SingleZone" },
 	noBeat = true,
 	async = true,
 	onLoad = function(_, finish)
-		-- Level 3 has ghosts. A level change from the first level takes effect
-		-- late, so go through level 2 and poll.
-		GameSession.goToLevel(2)
-		testsApi.afterTicks(400, function()
-			GameSession.goToLevel(3)
-			local function whenLoaded()
-				if CurrentLevel.getNumber() ~= 3 then
-					testsApi.afterTicks(10, whenLoaded)
-					return
+		-- Entities settle a moment after the level loads.
+		testsApi.afterTicks(300, function()
+			fixtures.openArena(12, "Ghost")
+			local ghost
+			for candidate in Entities.entitiesWithComponents({ "ai" }) do
+				local distance = math.abs(candidate.position.x) + math.abs(candidate.position.y)
+				if not ghost or distance < math.abs(ghost.position.x) + math.abs(ghost.position.y) then
+					ghost = candidate
 				end
-				testsApi.afterTicks(300, function()
-					fixtures.openArena(12, "Ghost")
-					local ghost
-					for candidate in Entities.entitiesWithComponents({ "ai" }) do
-						local distance = math.abs(candidate.position.x) + math.abs(candidate.position.y)
-						if not ghost or distance < math.abs(ghost.position.x) + math.abs(ghost.position.y) then
-							ghost = candidate
-						end
-					end
-					local x, y = ghost.position.x, ghost.position.y
-					assert(not ghost.aggro.active, "a level's ghost starts asleep")
-
-					-- Walk to three tiles to the ghost's right, then onto its row.
-					local actions = {}
-					for _ = 1, math.abs(x + 3) do
-						table.insert(actions, x + 3 > 0 and "right" or "left")
-					end
-					for _ = 1, math.abs(y) do
-						table.insert(actions, y > 0 and "down" or "up")
-					end
-					local approached = #actions
-					for _, action in ipairs({ "left", "right", "idle", "left", "left" }) do
-						table.insert(actions, action)
-					end
-
-					testsApi.play(actions, function(index)
-						if index == approached then
-							assertAt(ghost, x, y, "asleep while the player approaches")
-						elseif index == approached + 1 then
-							assertAt(ghost, x, y, "frozen while the player faces it")
-							assert(ghost.aggro.active, "awake two tiles away")
-						elseif index == approached + 2 then
-							assertAt(ghost, x + 1, y, "chasing once the player turns away")
-						elseif index == approached + 4 then
-							assertGone(ghost, "turned on from behind")
-						end
-					end, finish)
-				end)
 			end
-			whenLoaded()
+			local x, y = ghost.position.x, ghost.position.y
+			assert(not ghost.aggro.active, "a level's ghost starts asleep")
+
+			-- Walk to three tiles to the ghost's right, then onto its row.
+			local actions = {}
+			for _ = 1, math.abs(x + 3) do
+				table.insert(actions, x + 3 > 0 and "right" or "left")
+			end
+			for _ = 1, math.abs(y) do
+				table.insert(actions, y > 0 and "down" or "up")
+			end
+			local approached = #actions
+			for _, action in ipairs({ "left", "right", "idle", "left", "left" }) do
+				table.insert(actions, action)
+			end
+
+			testsApi.play(actions, function(index)
+				if index == approached then
+					assertAt(ghost, x, y, "asleep while the player approaches")
+				elseif index == approached + 1 then
+					assertAt(ghost, x, y, "frozen while the player faces it")
+					assert(ghost.aggro.active, "awake two tiles away")
+				elseif index == approached + 2 then
+					assertAt(ghost, x + 1, y, "chasing once the player turns away")
+				elseif index == approached + 4 then
+					assertGone(ghost, "turned on from behind")
+				end
+			end, finish)
 		end)
 	end,
 })

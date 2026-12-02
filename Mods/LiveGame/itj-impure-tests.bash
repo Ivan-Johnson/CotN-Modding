@@ -21,7 +21,7 @@ Usage: itj-impure-tests [--repeat N] [--slow] [TEST_NAME | --files FILE,FILE... 
        itj-impure-tests --help
 
 With no argument, runs every test. With a name, runs only that test (still
-from the fixed seed) and fails if no registered test has it; it takes one
+from its own run seed) and fails if no registered test has it; it takes one
 name, and --files runs several tests. With --files, runs only the tests
 registered by the named test files (basenames, e.g. weapons.lua), in
 registration order. With --small-samples, runs every test, and each survey

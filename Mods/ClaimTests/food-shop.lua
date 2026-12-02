@@ -11,11 +11,10 @@ local player = fixtures.player
 local health = fixtures.health
 local assertAt = fixtures.assertAt
 
--- The fixed seed does not fix the level's secret room: the run's random seed
--- picks it, if any. So a shop test's run has the first level's secret room
--- forced to the food shop (TravelRune5).
+-- Which secret room a level has depends on the run seed, so a shop test's run
+-- has the first level's secret room forced to the food shop (TravelRune5).
 local function foodShopLevel(zone)
-	return { type = "natural", zone = zone, secretRoom = "TravelRune5" }
+	return { type = "natural", seed = 20240101, zone = zone, secretRoom = "TravelRune5" }
 end
 
 local FOODS = {

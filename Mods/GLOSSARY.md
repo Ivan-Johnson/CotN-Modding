@@ -206,6 +206,14 @@ it differs from zone for characters whose zones count down. Source:
 The per-run ordered list of generator options, one per level. Source:
 `LevelSequence`.
 
+**Run seed**:
+The seed a **Run**'s level sequence and every **Level** in it are generated
+from, so one seed gives the same levels every time; rolls made during play
+still vary. The test framework sets it for every test's run (`levelGen.seed`,
+ADR 0016). It is not the game's dungeon seed (`RNG.getDungeonSeed()`), which
+stays random.
+_Avoid_: Level seed, dungeon seed
+
 **Loop**:
 A sub-run within a looping or multi-character run (Deathless, All-Chars),
 identified by a loop ID. Source: `CurrentLevel.getLoopID`.
@@ -339,9 +347,10 @@ _Avoid_: Doc test, docs test
 
 **Survey test**:
 A live test whose claim holds over a sample: odds, or what a set of levels
-holds, drawn over many runs or trials. When only the harness changed, it
-takes its small sample (`api.smallSample`), which exercises the same code
-without the assertions that need the full sample (ADR 0008).
+holds, drawn over many runs, each from a run seed of its own, or many
+trials. When only the harness changed, it takes its small sample
+(`api.smallSample`), which exercises the same code without the assertions
+that need the full sample (ADR 0008).
 _Avoid_: Statistical test
 
 **Slow test**:
@@ -364,12 +373,13 @@ game's state (ADRs 0013 and 0014).
 _Avoid_: Turn (a simulation step of 1/30 second), beat, operation, op
 
 **Natural level**:
-A **Level** built by the game's own level generator from a seed, as a player
-meets it. A test plays one only when it asks for one.
+A **Level** built by the game's own level generator from the run seed, as a
+player meets it. A test plays one only when it asks for one.
 _Avoid_: Real level, procedural level
 
 **Empty level**:
 The **Level** a test plays unless it asks for a **Natural level**: the run's
-first floor, every tile the level border except the one under the player, and
-no **Entity** but the player and the items it holds.
+first floor, or any later level its run loads, with every tile the level
+border except the one under the player, and no **Entity** but the player and
+the items it holds.
 _Avoid_: Blank level, bedrock level

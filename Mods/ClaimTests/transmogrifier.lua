@@ -14,9 +14,12 @@ local function gold()
 	return Currency.get(player(), Currency.Type.GOLD)
 end
 
--- The fixed seed does not fix the level's secret room, so a test's levelGen
+-- The run seed of every test here.
+local SEED = 20240101
+
+-- Which secret room a level has depends on the run seed, so a test's levelGen
 -- forces the Transmogrifier's room onto the first floor.
-local ROOM_LEVEL = { type = "natural", secretRoom = "TravelRune1", mode = "SingleZone" }
+local ROOM_LEVEL = { type = "natural", seed = SEED, secretRoom = "TravelRune1", mode = "SingleZone" }
 
 local function findKeeper()
 	for entity in Entities.entitiesWithComponents({ "secretShopkeeper" }) do
@@ -275,7 +278,7 @@ testsApi.registerTest({
 for zone = 1, 5 do
 	testsApi.registerTest({
 		name = "transmogrifierPriceZone" .. zone,
-		levelGen = { type = "natural", zone = zone, secretRoom = "TravelRune1", mode = "SingleZone" },
+		levelGen = { type = "natural", seed = SEED, zone = zone, secretRoom = "TravelRune1", mode = "SingleZone" },
 		async = true,
 		noBeat = true,
 		onLoad = function(_, finish)

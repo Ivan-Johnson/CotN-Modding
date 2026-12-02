@@ -29,10 +29,10 @@ testsApi.registerTest({
 				assert(not census.entities[bounce], "no " .. bounce)
 			end
 		end
-		fixtures.zoneCensus(1, 8, false, function(allZones)
+		fixtures.zoneCensus(1, fixtures.seedRange(1, 8), false, function(allZones)
 			check(allZones)
 			assert(allZones.entities.Bat2 or testsApi.smallSample(), "Bat2 in an all-zones run")
-			fixtures.zoneCensus(1, 8, true, function(singleZone)
+			fixtures.zoneCensus(1, fixtures.seedRange(1, 8), true, function(singleZone)
 				check(singleZone)
 				assert(not singleZone.entities.Bat2, "no Bat2 in a single-zone run")
 				finish()

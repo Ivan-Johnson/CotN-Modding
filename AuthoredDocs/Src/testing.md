@@ -23,8 +23,8 @@ question:
 2. Lint with `luacheck --config Mods/.luacheckrc Mods`. It catches syntax
    errors and undefined globals in seconds; the live game only reports them
    after a full install and reload.
-3. Run just that test: `nix run .#itj-impure-tests -- <testName>`. It runs
-   from the same fixed seed as in the full suite. It takes one name;
+3. Run just that test: `nix run .#itj-impure-tests -- <testName>`. It plays
+   the same run as in the full suite. It takes one name;
    `-- --help` lists the other forms. To run every test registered by some
    files instead: `nix run .#itj-impure-tests -- --files weapons.lua,bombs.lua`.
    Installing a mod starts no test: each run installs, then asks the
@@ -37,9 +37,9 @@ question:
    `onLoad` shows as `FAIL` with the message.
 
 The command returns in a few seconds. Each run logs its own `Starting Single
-Zone run with seed N` line with a random N; that is the game's choice before
-the framework overrides it, and the level is generated from the fixed seed
-(`observe` reports it). Once the question is answered, delete the scratch test or keep
+Zone run with seed N` line with a random N; that is the game's dungeon seed,
+which stays random. The framework fixes the run seed, which the run's level
+sequence and every level in it come from (`observe` reports it). Once the question is answered, delete the scratch test or keep
 it as a regression test with real assertions.
 
 ## Writing tests
@@ -52,9 +52,10 @@ it as a regression test with real assertions.
   `require()` of `TestFramework.api` in a `pcall()`, since players run it
   without the framework. `ClaimTests` declares `TestFramework` as a
   dependency in its `mod.json` and requires it directly.
-* A test must pass every time it plays. Whatever the fixed seed does not fix
-  changes from run to run, such as what the game rolls during play: where a
-  shopkeeper teleports, or where a skeleton runs once its head is knocked off.
+* A test must pass every time it plays. The run seed fixes the levels, not
+  what the game rolls during play, which changes from run to run: where a
+  shopkeeper teleports, where a skeleton runs once its head is knocked off,
+  or which uses of a shrine of chance drop an item.
   Pin it in the test, as `coin-multiplier.lua`'s `kill()` walls in a skeleton,
   or assert only what holds every time. One pass does not show this, so before
   committing a new or changed test, pass its file in three rounds in a row:
@@ -64,12 +65,14 @@ it as a regression test with real assertions.
   at the repo root). Without a `levelGen` field a test plays the empty level:
   border walls all round the player, with nothing else on the level. Carve a
   floor with `fixtures.openArena` (as `fixtures.scene` does) and spawn what
-  the test needs. A test about the levels the game generates, such as
-  where stairs or shops go, sets `levelGen = { type = "natural" }`, and names
-  any seed, zone, floor, secret room or boss it needs there; `api.lua`
+  the test needs. Every later level the run goes to is empty too. A test
+  about the levels the game generates, such as where stairs or shops go,
+  sets `levelGen = { type = "natural", seed = 20240101 }`, naming its run
+  seed, and any zone, floor, secret room or boss it needs there; `api.lua`
   lists the fields. A test that plays several runs starts each with
-  `api.newRun`. A test that starts a run itself, or adds a `levelGenerate` or
-  `levelSequenceUpdate` handler, fails `nix flake check`.
+  `api.newRun`, naming each run's seed. A test that starts a run itself,
+  seeds the game itself, or adds a `levelGenerate` or `levelSequenceUpdate`
+  handler, fails `nix flake check`.
 * Every test plays an all-zones run unless its `levelGen` names a `mode`, so
   the player starts with that mode's health and kit
   ([all-zones-mode.md](./all-zones-mode.md)). A test about a single-zone run
@@ -107,7 +110,10 @@ it as a regression test with real assertions.
   with `api.play`. Check `fixtures.lua` before writing your own wallColumn,
   health, or item helper (itemsAt, carries, grant, slotItem).
 * A survey test, one that checks odds or what a set of levels holds over
-  many runs or trials, calls `api.smallSample()` from
+  many runs or trials, plays each run from a seed of its own, from a list
+  fixed in the test: an odds or "never" claim takes a `fixtures.seedRange`
+  chosen before its results are seen, while a claim that something turns
+  up may name the seeds that show it. It calls `api.smallSample()` from
   `onLoad` and, when it returns true, plays only a few runs or trials and
   skips the assertions that need the full sample. A harness change runs
   every test that way (`nix run .#itj-impure-tests -- --small-samples`), so
@@ -118,7 +124,7 @@ it as a regression test with real assertions.
   run without `--slow`. Run it with `nix run .#itj-impure-tests -- --slow <its name>`
   after changing its page or the harness.
 * To check what a zone's levels hold, survey them with `fixtures.zoneCensus`,
-  which generates the same set of seeded levels every time.
+  which plays one run per seed it is given.
 * Played to the beat, `api.play` holds each input until the next beat is
   near, since an input sent a fixed number of ticks after the last drifts off
   the beat and, once early enough, counts as a missed beat: the player stays

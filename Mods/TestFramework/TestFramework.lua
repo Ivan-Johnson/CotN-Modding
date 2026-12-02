@@ -43,14 +43,29 @@ api.registerTest({
 })
 
 -- Exercises observe(): the entrypoint's output must show this value next to
--- the PASS line. Also the quickest named test to run alone.
+-- the PASS line. Also the quickest named test to run alone. The empty level
+-- comes from a fixed run seed too.
 api.registerTest({
 	name = "observesFixedSeed",
-	onLoad = function(fixedSeed)
-		api.observe("seed", fixedSeed)
-		assert(CurrentLevel.getSeed() == fixedSeed, "the level was not generated from the fixed seed")
+	onLoad = function(seed)
+		api.observe("seed", seed)
+		assert(CurrentLevel.getSeed() == seed, "the level was not generated from the run seed")
 	end,
 })
+
+-- The run seed of the natural levels here, and another one.
+local SEED = 20240101
+local OTHER_SEED = 777
+
+-- Calls fn(x, y) for each tile within the loaded level's bounds.
+local function forEachTile(fn)
+	local x0, y0, width, height = Tile.getLevelBounds()
+	for y = y0, y0 + height - 1 do
+		for x = x0, x0 + width - 1 do
+			fn(x, y)
+		end
+	end
+end
 
 -- Asserts that no entity is left but the player and what it holds.
 -- Fails unless the run is in the mode GameSession.Mode names id.
@@ -66,25 +81,27 @@ local function assertOnlyThePlayer()
 	end
 end
 
--- Without a levelGen, a test plays the empty level: every tile LevelBorder
--- but the player's Floor, and no entity but the player and what it holds.
+-- Asserts that the level is empty: every tile LevelBorder but the player's
+-- Floor, and no entity but the player and what it holds.
+local function assertEmptyLevel()
+	local player = fixtures.player()
+	local others = {}
+	forEachTile(function(x, y)
+		local name = fixtures.tileName(x, y)
+		local expected = (x == player.position.x and y == player.position.y) and "Floor" or "LevelBorder"
+		if name ~= expected then
+			others[#others + 1] = string.format("%s@%d,%d", name, x, y)
+		end
+	end)
+	assert(#others == 0, "tiles: " .. table.concat(others, " ", 1, math.min(#others, 10)))
+	assertOnlyThePlayer()
+end
+
+-- Without a levelGen, a test plays the empty level.
 api.registerTest({
 	name = "emptyLevelHoldsOnlyThePlayer",
 	onLoad = function()
-		local player = fixtures.player()
-		local x0, y0, width, height = Tile.getLevelBounds()
-		local others = {}
-		for y = y0, y0 + height - 1 do
-			for x = x0, x0 + width - 1 do
-				local name = fixtures.tileName(x, y)
-				local expected = (x == player.position.x and y == player.position.y) and "Floor" or "LevelBorder"
-				if name ~= expected then
-					others[#others + 1] = string.format("%s@%d,%d", name, x, y)
-				end
-			end
-		end
-		assert(#others == 0, "tiles: " .. table.concat(others, " ", 1, math.min(#others, 10)))
-		assertOnlyThePlayer()
+		assertEmptyLevel()
 		assert(CurrentLevel.getNumber() == 1, "on level " .. CurrentLevel.getNumber())
 	end,
 })
@@ -142,42 +159,41 @@ api.registerTest({
 	end,
 })
 
--- A natural levelGen plays the generated level, from the fixed seed.
+-- A natural levelGen plays the generated level, from its run seed.
 api.registerTest({
 	name = "naturalLevelIsGenerated",
-	levelGen = { type = "natural" },
-	onLoad = function(fixedSeed)
-		local x0, y0, width, height = Tile.getLevelBounds()
+	levelGen = { type = "natural", seed = SEED },
+	onLoad = function(seed)
 		local floors = 0
-		for y = y0, y0 + height - 1 do
-			for x = x0, x0 + width - 1 do
-				local info = Tile.getInfo(x, y)
-				if info and info.isFloor then
-					floors = floors + 1
-				end
+		forEachTile(function(x, y)
+			local info = Tile.getInfo(x, y)
+			if info and info.isFloor then
+				floors = floors + 1
 			end
-		end
+		end)
 		api.observe("floors", floors)
 		assert(floors > 50, "only " .. floors .. " floor tiles")
-		assert(CurrentLevel.getSeed() == fixedSeed, "the level was not generated from the fixed seed")
+		assert(seed == SEED, "onLoad was passed seed " .. seed)
+		assert(CurrentLevel.getSeed() == seed, "the level was not generated from the run seed")
 	end,
 })
 
 -- zone and floor start the test there: zone 2's third floor, level 7 of
--- an all-zones run.
+-- an all-zones run. Every level of the run carries the run seed.
 api.registerTest({
 	name = "levelGenStartsOnItsFloor",
-	levelGen = { type = "natural", zone = 2, floor = 3 },
-	onLoad = function()
+	levelGen = { type = "natural", seed = SEED, zone = 2, floor = 3 },
+	onLoad = function(seed)
 		assert(CurrentLevel.getNumber() == 7, "on level " .. CurrentLevel.getNumber())
 		assert(CurrentLevel.getZone() == 2, "in zone " .. CurrentLevel.getZone())
+		assert(CurrentLevel.getSeed() == seed, "level 7 came from seed " .. CurrentLevel.getSeed())
 	end,
 })
 
 -- secretRoom forces the run's first level's secret room, here the arena.
 api.registerTest({
 	name = "levelGenForcesSecretRoom",
-	levelGen = { type = "natural", secretRoom = "TravelRune2" },
+	levelGen = { type = "natural", seed = SEED, secretRoom = "TravelRune2" },
 	onLoad = function()
 		local runes = 0
 		for entity in Entities.entitiesWithComponents({ "trapTravel" }) do
@@ -191,10 +207,9 @@ api.registerTest({
 })
 
 -- A levelGen ends with its test, even one that times out: the next test's
--- level comes from the fixed seed again.
-local OTHER_SEED = 777
+-- run comes from its own seed.
 api.registerTest({
-	name = "levelGenSeedTimesOut",
+	name = "runSeedTimesOut",
 	levelGen = { type = "natural", seed = OTHER_SEED },
 	expectFail = true,
 	async = true,
@@ -205,10 +220,10 @@ api.registerTest({
 })
 
 api.registerTest({
-	name = "levelGenSeedEndsWithItsTest",
-	levelGen = { type = "natural" },
-	onLoad = function(fixedSeed)
-		assert(CurrentLevel.getSeed() == fixedSeed, "the level came from seed " .. CurrentLevel.getSeed())
+	name = "runSeedEndsWithItsTest",
+	levelGen = { type = "natural", seed = SEED },
+	onLoad = function(seed)
+		assert(CurrentLevel.getSeed() == seed, "the level came from seed " .. CurrentLevel.getSeed())
 	end,
 })
 
@@ -221,6 +236,141 @@ api.registerTest({
 			assert(CurrentLevel.getSeed() == OTHER_SEED, "the run came from seed " .. CurrentLevel.getSeed())
 			assert(CurrentLevel.getNumber() == 1, "on level " .. CurrentLevel.getNumber())
 			finish()
+		end)
+	end,
+})
+
+-- newRun takes a run seed, so a survey cannot replay one run by accident.
+api.registerTest({
+	name = "newRunRequiresASeed",
+	onLoad = function()
+		local ok, err = pcall(api.newRun, { type = "natural" }, function() end)
+		assert(not ok and tostring(err):find("newRun takes a run seed", 1, true), "newRun ran without a seed")
+	end,
+})
+
+-- The run's level sequence and its first level, as a string.
+local function runFingerprint()
+	local parts = {}
+	for index, level in ipairs(api.levelSequence()) do
+		parts[#parts + 1] = string.format("%d:%s/%s", index, tostring(level.secretRoom), tostring(level.boss))
+	end
+	local tiles = {}
+	forEachTile(function(x, y)
+		tiles[#tiles + 1] = fixtures.tileName(x, y):sub(1, 2)
+	end)
+	return table.concat(parts, ",") .. " " .. table.concat(tiles)
+end
+
+-- One run seed plays the same run every time, in either mode: the same level
+-- sequence (secret rooms, bosses) and the same first level. Another seed
+-- plays another run.
+api.registerTest({
+	name = "runSeedFixesTheRun",
+	async = true,
+	timeoutTicks = 30000,
+	onLoad = function(_, finish)
+		local runs = {
+			{ mode = "AllZones", seed = OTHER_SEED },
+			{ mode = "AllZones", seed = OTHER_SEED },
+			{ mode = "SingleZone", seed = OTHER_SEED },
+			{ mode = "SingleZone", seed = OTHER_SEED },
+			{ mode = "AllZones", seed = OTHER_SEED + 1 },
+		}
+		local prints = {}
+		local function nextRun(index)
+			if index > #runs then
+				assert(prints[1] == prints[2], "an all-zones run seed played two different runs")
+				assert(prints[3] == prints[4], "a single-zone run seed played two different runs")
+				assert(prints[1] ~= prints[5], "two run seeds played the same run")
+				finish()
+				return
+			end
+			local run = runs[index]
+			api.newRun({ type = "natural", seed = run.seed, mode = run.mode }, function()
+				prints[index] = runFingerprint()
+				nextRun(index + 1)
+			end)
+		end
+		nextRun(1)
+	end,
+})
+
+-- A natural levelGen names its run seed, an integer; an empty one takes none.
+-- Each malformed levelGen fails its test before the run starts.
+for name, case in pairs({
+	NoSeed = { levelGen = { type = "natural" }, error = "names its run seed" },
+	FractionalSeed = { levelGen = { type = "natural", seed = 1.5 }, error = "names its run seed" },
+	SeedFunction = {
+		levelGen = {
+			type = "natural",
+			seed = function()
+				return SEED
+			end,
+		},
+		error = "names its run seed",
+	},
+	EmptyWithSeed = { levelGen = { type = "empty", seed = SEED }, error = "takes only mode, not seed" },
+}) do
+	api.registerTest({
+		name = "levelGenSeedRules" .. name,
+		expectFail = case.error,
+		beforeRun = function(test)
+			test.levelGen = case.levelGen
+			test.onLoad = function() end
+		end,
+	})
+end
+
+-- A levelGen's options cannot generate a level from another seed.
+api.registerTest({
+	name = "levelGenOptionsCannotReseed",
+	levelGen = {
+		type = "natural",
+		seed = SEED,
+		options = function(options)
+			options.seed = OTHER_SEED
+		end,
+	},
+	expectFail = "changed a level's seed",
+	onLoad = function() end,
+})
+
+-- Nor can its sequence.
+api.registerTest({
+	name = "levelGenSequenceCannotReseed",
+	levelGen = {
+		type = "natural",
+		seed = SEED,
+		sequence = function(sequence)
+			sequence[1].seed = OTHER_SEED
+		end,
+	},
+	expectFail = "changed a level's seed",
+	onLoad = function() end,
+})
+
+-- A later level of an empty run is empty too, once it has settled.
+api.registerTest({
+	name = "emptyRunLaterLevelIsEmpty",
+	levelGen = { type = "empty", mode = "SingleZone" },
+	noBeat = true,
+	async = true,
+	onLoad = function(_, finish)
+		-- A level change requested as the first level loads is dropped.
+		api.afterTicks(30, function()
+			GameSession.goToLevel(2)
+			local function whenLoaded()
+				if CurrentLevel.isLoading() or CurrentLevel.getNumber() ~= 2 then
+					api.afterTicks(10, whenLoaded)
+					return
+				end
+				api.afterTicks(100, function()
+					assertEmptyLevel()
+					finish()
+				end)
+			end
+			whenLoaded()
 		end)
 	end,
 })

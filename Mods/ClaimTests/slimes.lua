@@ -203,7 +203,7 @@ for caseName, case in pairs(OFF_LOOP) do
 end
 
 -- The slimes a level starts with follow the same loops. Every other enemy is
--- removed so it cannot get in the way. On the fixed seed, level 1 has these
+-- removed so it cannot get in the way. On seed 20240101, level 1 has these
 -- Slimes and Slime2s, and level 3 this Slime3; each is on floor, not in water,
 -- which slows a slime, and its loop is clear of traps.
 local NATURAL = {
@@ -214,7 +214,7 @@ local NATURAL = {
 }
 for caseName, case in pairs(NATURAL) do
 	scene("slimeNatural" .. caseName, function(s)
-		s.level({ type = "natural", floor = case.floor, mode = "SingleZone" })
+		s.level({ type = "natural", seed = 20240101, floor = case.floor, mode = "SingleZone" })
 		local slime = s.find(case.type, unpack(case.start))
 		s.later(fixtures).removeEnemies(slime)
 		eachIdle(s, slime, "position", case.path)

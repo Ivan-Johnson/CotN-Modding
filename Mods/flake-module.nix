@@ -103,16 +103,17 @@ let
                 touch "$out"
         '';
 
-        # Only the test framework starts a run or changes how levels generate
-        # (Docs/Adr/0012-the-test-framework-owns-every-test-run.md), so no
-        # test leaves a run's setup behind for the next test.
+        # Only the test framework starts a run, seeds it, or changes how levels
+        # generate (Docs/Adr/0012-the-test-framework-owns-every-test-run.md),
+        # so no test leaves a run's setup behind for the next test, nor plays
+        # a run seed other than its levelGen's (Docs/Adr/0016).
         testsOwnNoRuns = pkgs.runCommand "cotn-tests-own-no-runs" { } ''
                 shopt -s nullglob
-                pattern='GameSession\.(start|restart)\b|(levelGenerate|levelSequenceUpdate)\b'
+                pattern='GameSession\.(start|restart)\b|(levelGenerate|levelSequenceUpdate)\b|NetRNG\.setSeed|Seeded\b'
                 status=0
                 for path in ${./.}/ClaimTests/*.lua ${./.}/*/tests.lua ${./.}/*/*-tests.lua; do
                         if grep -nE "$pattern" "$path" >&2; then
-                                echo "''${path#${./.}/}: a test starts no run and adds no level generation handler; declare levelGen or call api.newRun (Mods/TestFramework/api.lua)" >&2
+                                echo "''${path#${./.}/}: a test starts no run, sets no seed and adds no level generation handler; declare levelGen or call api.newRun (Mods/TestFramework/api.lua)" >&2
                                 status=1
                         fi
                 done

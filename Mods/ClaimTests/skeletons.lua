@@ -1,6 +1,4 @@
-local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Move = require "necro.game.system.Move"
 
 local testsApi = require "TestFramework.api"
@@ -164,39 +162,28 @@ end, sequence("right", 1, "left", 2, "idle", 4, "right", 1, "left", 1), {
 for type, hits in pairs({ Skeleton2 = 1, Skeleton3 = 2 }) do
 	testsApi.registerTest({
 		name = "skeletonNaturalHeadlessCharge" .. type,
+		levelGen = { type = "natural", seed = 20240101, floor = 3 },
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)
-			-- A level change from the first level takes effect late, so go
-			-- through level 2 and poll.
-			GameSession.goToLevel(2)
-			testsApi.afterTicks(400, function()
-				GameSession.goToLevel(3)
-				local function whenLoaded()
-					if CurrentLevel.getNumber() ~= 3 then
-						testsApi.afterTicks(10, whenLoaded)
-						return
-					end
-					testsApi.afterTicks(300, function()
-						fixtures.openArena(8, type)
-						local skeleton
-						for entity in Entities.entitiesWithComponents({ "ai" }) do
-							skeleton = entity
-						end
-						assert(skeleton and skeleton.name == type, "level 3 has a " .. type)
-						local x, y = fixtures.player().position.x, fixtures.player().position.y
-						Move.absolute(skeleton, x + 1, y, Move.Type.TELEPORT)
-						testsApi.play(sequence("right", hits, "idle", 3), function(index)
-							if index == hits then
-								assertIs(skeleton, type .. "Headless", 1, "headless")
-								assertAt(skeleton, x + 2, y, "shoved")
-							elseif index == hits + 3 then
-								assertAt(skeleton, x + 5, y, "ran a tile every beat")
-							end
-						end, finish)
-					end)
+			-- Entities settle a moment after the level loads.
+			testsApi.afterTicks(300, function()
+				fixtures.openArena(8, type)
+				local skeleton
+				for entity in Entities.entitiesWithComponents({ "ai" }) do
+					skeleton = entity
 				end
-				whenLoaded()
+				assert(skeleton and skeleton.name == type, "level 3 has a " .. type)
+				local x, y = fixtures.player().position.x, fixtures.player().position.y
+				Move.absolute(skeleton, x + 1, y, Move.Type.TELEPORT)
+				testsApi.play(sequence("right", hits, "idle", 3), function(index)
+					if index == hits then
+						assertIs(skeleton, type .. "Headless", 1, "headless")
+						assertAt(skeleton, x + 2, y, "shoved")
+					elseif index == hits + 3 then
+						assertAt(skeleton, x + 5, y, "ran a tile every beat")
+					end
+				end, finish)
 			end)
 		end,
 	})

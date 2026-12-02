@@ -15,10 +15,10 @@ end
 
 testsApi.registerTest({
 	name = "appleSpawnsOnStairs",
-	levelGen = { type = "natural" },
-	onLoad = function(fixedSeed)
-		assert(CurrentLevel.getSeed() == fixedSeed, string.format(
-			"expected level seed %d, got %s", fixedSeed, tostring(CurrentLevel.getSeed())))
+	levelGen = { type = "natural", seed = 20240101 },
+	onLoad = function(seed)
+		assert(CurrentLevel.getSeed() == seed, string.format(
+			"expected run seed %d, got %s", seed, tostring(CurrentLevel.getSeed())))
 
 		local stairs = Marker.lookUpAll(Marker.Type.STAIRS)
 		assert(#stairs == 1, string.format(

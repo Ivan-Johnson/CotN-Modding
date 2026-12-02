@@ -126,9 +126,11 @@ local function besideStairs()
 	return miniboss, x, y
 end
 
--- Tests that need the first level's stairs and miniboss play the natural
--- level; the others only leave the first level.
-local NATURAL = { type = "natural", mode = "SingleZone" }
+-- The natural levels of a single-zone run, starting on the given floor
+-- (default 1).
+local function natural(floor)
+	return { type = "natural", seed = 20240101, mode = "SingleZone", floor = floor }
+end
 
 local function scene(name, body, levelGen)
 	testsApi.registerTest({
@@ -168,7 +170,7 @@ scene("stairsStartLockedUnderAMiniboss", function(finish)
 			finish()
 		end)
 	end)
-end, NATURAL)
+end, natural())
 
 -- Standing on locked stairs does nothing; the miniboss's death unlocks them
 -- and takes a player standing there down with no further input.
@@ -184,7 +186,7 @@ scene("stairsUnlockWhenTheMinibossDies", function(finish)
 			end)
 		end)
 	end)
-end, NATURAL)
+end, natural())
 
 -- Health, gold, the coin multiplier's chain and items carry down the stairs.
 scene("stairsKeepTheRunState", function(finish)
@@ -210,7 +212,7 @@ scene("stairsKeepTheRunState", function(finish)
 			end)
 		end)
 	end)
-end, NATURAL)
+end, natural())
 
 -- A trapdoor drops the player to the next level, whatever the stairs' state,
 -- keeping health and gold but ending the chain; from 1-3 it drops to the boss
@@ -235,77 +237,69 @@ scene("trapdoorDropsToTheNextLevel", function(finish)
 			finish()
 		end)
 	end)
-end, NATURAL)
+end, natural())
 
 scene("levelTrapdoorDropsFromThreeToTheBoss", function(finish)
-	goToLevel(2, function()
-		goToLevel(3, function()
-			local trapdoor
-			for entity in Entities.entitiesWithComponents({ "trapDescend" }) do
-				trapdoor = trapdoor or entity
-			end
-			assert(trapdoor, "1-3 has a trapdoor")
-			local x, y = trapdoor.position.x, trapdoor.position.y
-			local doomed = {}
-			for entity in Entities.entitiesWithComponents({ "ai" }) do
-				table.insert(doomed, entity)
-			end
-			for _, entity in ipairs(doomed) do
-				Object.delete(entity)
-			end
-			Tile.setType(x - 1, y, "Floor")
-			Move.absolute(fixtures.player(), x - 1, y, Move.Type.TELEPORT)
-			testsApi.play({ "right" }, nil, function()
-				awaitLevel(4, 8000, function()
-					assert(CurrentLevel.isBoss(), "1-4 is the boss level")
-					finish()
-				end)
-			end)
+	local trapdoor
+	for entity in Entities.entitiesWithComponents({ "trapDescend" }) do
+		trapdoor = trapdoor or entity
+	end
+	assert(trapdoor, "1-3 has a trapdoor")
+	local x, y = trapdoor.position.x, trapdoor.position.y
+	local doomed = {}
+	for entity in Entities.entitiesWithComponents({ "ai" }) do
+		table.insert(doomed, entity)
+	end
+	for _, entity in ipairs(doomed) do
+		Object.delete(entity)
+	end
+	Tile.setType(x - 1, y, "Floor")
+	Move.absolute(fixtures.player(), x - 1, y, Move.Type.TELEPORT)
+	testsApi.play({ "right" }, nil, function()
+		awaitLevel(4, 8000, function()
+			assert(CurrentLevel.isBoss(), "1-4 is the boss level")
+			finish()
 		end)
 	end)
-end)
+end, natural(3))
 
 -- 1-4: an empty start room with no trapdoor, whose doors open onto a row of
 -- barriers; the first step onto that row walls the way back off. The boss is
 -- one of the zone's five.
 scene("bossRoomSealsBehindThePlayer", function(finish)
-	goToLevel(2, function()
-		goToLevel(4, function()
-			assert(CurrentLevel.isBoss(), "1-4 is the boss level")
-			local bossName
-			for entity in Entities.entitiesWithComponents({ "boss" }) do
-				bossName = bossName or entity.name
-			end
-			assert(BOSSES[bossName], "unexpected boss " .. tostring(bossName))
-			for x = -1, 1 do
-				assert(fixtures.tileName(x, -6):find("^Door"), "a door at y = -6")
-			end
-			local barriers = 0
-			for entity in Entities.entitiesWithComponents({ "position" }) do
-				if entity.name == "PreBossBarrier" and entity.position.y == -7 then
-					barriers = barriers + 1
-				end
-			end
-			assert(barriers == 5, "five barriers at y = -7, found " .. barriers)
-			for entity in Entities.entitiesWithComponents({ "ai" }) do
-				assert(entity.position.y < -6, "an enemy in the start room: " .. entity.name)
-			end
-			for _ in Entities.entitiesWithComponents({ "trapDescend" }) do
-				error("1-4 has a trapdoor")
-			end
-			local player = fixtures.player()
-			-- Five steps to the door, one to open it, one through it, one onto
-			-- the barriers' row; then try to go back.
-			testsApi.play(fixtures.repeated("up", 8), nil, function()
-				fixtures.assertAt(player, 0, -7, "past the barriers")
-				for x = -1, 1 do
-					assert(fixtures.tileName(x, -6) == "BossWall", "the doorway is walled off")
-				end
-				testsApi.play({ "down" }, nil, function()
-					fixtures.assertAt(player, 0, -7, "no way back")
-					finish()
-				end)
-			end)
+	assert(CurrentLevel.isBoss(), "1-4 is the boss level")
+	local bossName
+	for entity in Entities.entitiesWithComponents({ "boss" }) do
+		bossName = bossName or entity.name
+	end
+	assert(BOSSES[bossName], "unexpected boss " .. tostring(bossName))
+	for x = -1, 1 do
+		assert(fixtures.tileName(x, -6):find("^Door"), "a door at y = -6")
+	end
+	local barriers = 0
+	for entity in Entities.entitiesWithComponents({ "position" }) do
+		if entity.name == "PreBossBarrier" and entity.position.y == -7 then
+			barriers = barriers + 1
+		end
+	end
+	assert(barriers == 5, "five barriers at y = -7, found " .. barriers)
+	for entity in Entities.entitiesWithComponents({ "ai" }) do
+		assert(entity.position.y < -6, "an enemy in the start room: " .. entity.name)
+	end
+	for _ in Entities.entitiesWithComponents({ "trapDescend" }) do
+		error("1-4 has a trapdoor")
+	end
+	local player = fixtures.player()
+	-- Five steps to the door, one to open it, one through it, one onto
+	-- the barriers' row; then try to go back.
+	testsApi.play(fixtures.repeated("up", 8), nil, function()
+		fixtures.assertAt(player, 0, -7, "past the barriers")
+		for x = -1, 1 do
+			assert(fixtures.tileName(x, -6) == "BossWall", "the doorway is walled off")
+		end
+		testsApi.play({ "down" }, nil, function()
+			fixtures.assertAt(player, 0, -7, "no way back")
+			finish()
 		end)
 	end)
-end)
+end, natural(4))

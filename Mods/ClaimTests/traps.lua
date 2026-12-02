@@ -218,7 +218,7 @@ end, {
 
 -- The level's own spike traps hit the same as spawned ones.
 trapTest("trapsLevelSpikeHits", function()
-	assert(entityAt("SpikeTrap", 0, 7), "the fixed-seed level has a spike trap at (0,7)")
+	assert(entityAt("SpikeTrap", 0, 7), "seed 20240101's level has a spike trap at (0,7)")
 	fixtures.openArena(9)
 	return { start = health() }
 end, {
@@ -233,7 +233,7 @@ end, {
 		assertAt(player(), 0, 7, "on the level's spike trap")
 		assert(health() == state.start - 4, "the level's spike trap costs 4, got " .. state.start - health())
 	end,
-}, false, { type = "natural", mode = "SingleZone" })
+}, false, { type = "natural", seed = 20240101, mode = "SingleZone" })
 
 -- Enemies take the same 4 each time they land on spikes. A Slime2 bounces
 -- between (3,2) and the spikes at (3,3) every other beat.

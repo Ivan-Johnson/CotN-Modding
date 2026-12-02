@@ -7,6 +7,9 @@ local Tile = require "necro.game.tile.Tile"
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
+-- The run seed of every natural level here.
+local SEED = 20240101
+
 local player = fixtures.player
 local health = fixtures.health
 local assertAt = fixtures.assertAt
@@ -43,7 +46,7 @@ end
 for zone = 1, 5 do
 	testsApi.registerTest({
 		name = "shopLayoutZone" .. zone,
-		levelGen = { type = "natural", zone = zone, mode = "SingleZone" },
+		levelGen = { type = "natural", seed = SEED, zone = zone, mode = "SingleZone" },
 		onLoad = function()
 			local keeper, wares = findShop()
 			local x, y = keeper.position.x, keeper.position.y
@@ -102,7 +105,7 @@ local function shopScene(name, prepare, route, checks)
 	testsApi.registerTest({
 		name = name,
 		-- The test level's own shop.
-		levelGen = { type = "natural" },
+		levelGen = { type = "natural", seed = SEED },
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)

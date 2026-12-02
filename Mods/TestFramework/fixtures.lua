@@ -138,19 +138,17 @@ local function countOnce(counts, seen, name)
 end
 
 --[[
-Surveys the regular levels (floors 1 to 3) of one zone, over `runs` runs
-with different seeds, each started with api.newRun, and calls
-andThen(census). The runs are
-all-zones runs, or single-zone runs if singleZone is set (zone 1 only):
+Surveys the regular levels (floors 1 to 3) of one zone, over one run per seed
+in `seeds`, each started with api.newRun, and calls andThen(census). The runs
+are all-zones runs, or single-zone runs if singleZone is set (zone 1 only):
 census.levels is the number of levels surveyed, and census.tiles and
 census.entities map each tile and entity type name to the number of those
 levels that hold it. Give the test a timeoutTicks of about 1500 per run. For
-a small sample (api.smallSample) it surveys one run.
+a small sample (api.smallSample) it surveys the first seed's run. Its seeds
+copy pytest.mark.parametrize's explicit list of values, as seedRange does.
 ]]
-local function zoneCensus(zone, runs, singleZone, andThen)
-	if testsApi.smallSample() then
-		runs = 1
-	end
+local function zoneCensus(zone, seeds, singleZone, andThen)
+	local runs = testsApi.smallSample() and 1 or #seeds
 	local modeName = singleZone and "SingleZone" or "AllZones"
 	local mode = GameSession.Mode[modeName]
 	local census = { levels = 0, tiles = {}, entities = {} }
@@ -193,19 +191,23 @@ local function zoneCensus(zone, runs, singleZone, andThen)
 			andThen(census)
 			return
 		end
-		-- Each run gets different levels, the same ones every time.
-		local runSeed = 1000003 * run
-		testsApi.newRun({
-			type = "natural",
-			mode = modeName,
-			seed = function(options)
-				return runSeed + (options.number or 0) * 7919
-			end,
-		}, function()
+		testsApi.newRun({ type = "natural", mode = modeName, seed = seeds[run] }, function()
 			whenOnLevel(mode, 1, goToFloor)
 		end)
 	end
 	nextLevel()
+end
+
+-- The count seeds from first on, as a list, e.g. a survey's runs. Copies
+-- pytest.mark.parametrize's explicit list of values, as Python's
+-- range(first, first + count) builds it; a survey plays them inside one test
+-- because its claim aggregates over the runs.
+local function seedRange(first, count)
+	local seeds = {}
+	for index = 1, count do
+		seeds[index] = first + index - 1
+	end
+	return seeds
 end
 
 -- Asserts that each of names is a key of counts, such as a zoneCensus map.
@@ -504,6 +506,7 @@ return {
 	removeEnemies = removeEnemies,
 	repeated = repeated,
 	scene = scene,
+	seedRange = seedRange,
 	slotItem = slotItem,
 	spawn = spawn,
 	tileName = tileName,

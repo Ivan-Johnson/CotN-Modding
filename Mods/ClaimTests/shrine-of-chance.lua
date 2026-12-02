@@ -5,8 +5,8 @@ local fixtures = require "TestFramework.fixtures"
 local player = fixtures.player
 
 -- 10 gold, doubling each use, any number of uses; some uses drop an item.
--- About half the uses drop an item, decided by the run's random seed, so 20
--- uses all match only about twice in a million runs.
+-- About half the uses drop an item, rolled during play, which the run seed
+-- does not fix, so 20 uses all match only about twice in a million runs.
 local USES = 20
 local GOLD = 20000000
 local checks = {}

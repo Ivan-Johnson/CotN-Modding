@@ -252,7 +252,7 @@ fixtures.scene({
 
 testsApi.registerTest({
 	name = "damageLevelEnemiesHaveNoInvincibility",
-	levelGen = { type = "natural" },
+	levelGen = { type = "natural", seed = 20240101 },
 	onLoad = function()
 		local levelEnemies = 0
 		for entity in Entities.entitiesWithComponents({ "ai", "health" }) do

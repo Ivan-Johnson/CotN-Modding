@@ -7,8 +7,7 @@ local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
 -- Each test plays an all-zones run and reads the run's levels from its level
--- sequence. The dungeon seed is random per run, so the bosses differ between
--- runs.
+-- sequence.
 
 local sequence
 
@@ -35,7 +34,7 @@ local function allZonesTest(name, character, check)
 	testsApi.registerTest({
 		name = name,
 		character = character,
-		levelGen = { type = "natural", mode = "AllZones" },
+		levelGen = { type = "natural", seed = 20240101, mode = "AllZones" },
 		async = true,
 		timeoutTicks = 30000,
 		onLoad = function(_, finish)

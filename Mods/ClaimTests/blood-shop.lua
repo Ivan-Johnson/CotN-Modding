@@ -9,9 +9,9 @@ local fixtures = require "TestFramework.fixtures"
 local player = fixtures.player
 local health = fixtures.health
 
--- The fixed seed does not fix the level's secret room: the run's random seed
--- picks it, if any. So each test plays a single-zone run whose 1-1 has the
--- blood shop's travel rune forced. The shop is a separate room of the level,
+-- The fixed seed's 1-1 has no blood shop, so each test plays a single-zone
+-- run whose 1-1 has the blood shop's travel rune forced. The shop is a
+-- separate room of the level,
 -- so the tests teleport the player in rather than walk through the travel
 -- rune, which belongs to secret-shops.lua.
 local function bloodShopLevel(seed)
@@ -69,7 +69,7 @@ end
 -- him beside the player if he is diagonal to them, or else an idle; each turn
 -- is logged in shop.log.
 local function bloodShopScene(name, prepare, actions, checks)
-	local levelGen = bloodShopLevel()
+	local levelGen = bloodShopLevel(20240101)
 	levelGen.mode = "SingleZone"
 	testsApi.registerTest({
 		name = name,

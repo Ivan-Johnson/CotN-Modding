@@ -12,16 +12,18 @@ local fixtures = require "TestFramework.fixtures"
 A test needs a secret room on level 1, or many runs' level sequences. A run's
 sequence names each level's secret room as `secretRoom = "TravelRune<N>"`. A
 test gets a chosen room on level 1, and on no other, from its levelGen
-(roomLevel below). The level is still generated from the framework's fixed
-seed, so on it the cracked wall is at (-10,14) and the room's rune at
-(-19,-13).
+(roomLevel below). On the level 1 of ROOM_SEED's run, the cracked wall is then
+at (-10,14) and the room's rune at (-19,-13). A survey plays one run per seed
+of a fixtures.seedRange.
 ]]
+
+local ROOM_SEED = 20240101
 
 local sequence
 
 -- A single-zone levelGen with the given room on level 1.
 local function roomLevel(kind)
-	return { type = "natural", mode = "SingleZone", secretRoom = "TravelRune" .. kind }
+	return { type = "natural", seed = ROOM_SEED, mode = "SingleZone", secretRoom = "TravelRune" .. kind }
 end
 
 -- Starts a run from levelGen and calls andThen once its first level has
@@ -182,11 +184,12 @@ testsApi.registerTest({
 	onLoad = function(_, finish)
 		local small = testsApi.smallSample()
 		local runs = small and 5 or 150
+		local seeds = fixtures.seedRange(1, runs)
 		local done = 0
 		local perFloor = { 0, 0, 0 }
 		local kindFloors = {}
 		local function options()
-			return { type = "natural", zone = done % 5 + 1, mode = "SingleZone" }
+			return { type = "natural", seed = seeds[done + 1], zone = done % 5 + 1, mode = "SingleZone" }
 		end
 		local function check()
 			local seen = {}
@@ -232,7 +235,10 @@ testsApi.registerTest({
 	end,
 })
 
-local ALL_ZONES = { type = "natural", mode = "AllZones" }
+-- An All Zones levelGen of the given run seed.
+local function allZones(seed)
+	return { type = "natural", seed = seed, mode = "AllZones" }
+end
 
 -- All Zones runs: one of each of the eight rooms, each on its own regular
 -- level, the blood shop on 1-1 or 1-2.
@@ -241,7 +247,7 @@ testsApi.registerTest({
 	async = true,
 	timeoutTicks = 200000,
 	onLoad = function(_, finish)
-		local runs = 30
+		local seeds = fixtures.seedRange(1, 30)
 		local done = 0
 		local function check()
 			local seen = {}
@@ -260,13 +266,13 @@ testsApi.registerTest({
 			end
 			assert(count == 8, "run " .. done .. ": rooms " .. count)
 			done = done + 1
-			if done < runs then
-				startRun(ALL_ZONES, check)
+			if done < #seeds then
+				startRun(allZones(seeds[done + 1]), check)
 			else
 				finish()
 			end
 		end
-		startRun(ALL_ZONES, check)
+		startRun(allZones(seeds[1]), check)
 	end,
 })
 
@@ -422,14 +428,15 @@ for character, banned in pairs(BANS) do
 		async = true,
 		timeoutTicks = 60000,
 		onLoad = function(_, finish)
+			local seeds = fixtures.seedRange(1, 3)
 			local runs = 0
 			local function nextRun()
 				runs = runs + 1
-				if runs > 3 then
+				if runs > #seeds then
 					finish()
 					return
 				end
-				startRun(ALL_ZONES, function()
+				startRun(allZones(seeds[runs]), function()
 					local seen = {}
 					local count = 0
 					for _, level in ipairs(sequence) do

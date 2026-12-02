@@ -14,6 +14,9 @@ local player = fixtures.player
 local health = fixtures.health
 local assertAt = fixtures.assertAt
 
+-- The run seed of every natural level here.
+local SEED = 20240101
+
 local function freeze(entity)
 	entity.beatDelay.interval = 100000
 	entity.beatDelay.counter = 100000
@@ -195,7 +198,7 @@ local function lockedStairs(character, opens)
 		name = "lockedStairs" .. character,
 		character = character,
 		-- The miniboss and the stairs it locks come from the generated level.
-		levelGen = { type = "natural", mode = "SingleZone" },
+		levelGen = { type = "natural", seed = SEED, mode = "SingleZone" },
 		keepType = "Minotaur",
 		lateTicks = 2500,
 		setup = function()
@@ -268,7 +271,7 @@ for zone = 1, 5 do
 	testsApi.registerTest({
 		name = "doveLevelBans" .. zone,
 		character = "Dove",
-		levelGen = { type = "natural", zone = zone },
+		levelGen = { type = "natural", seed = SEED, zone = zone },
 		onLoad = function()
 			for entity in Entities.entitiesWithComponents({ "position" }) do
 				assert(not isBanned(entity.name), "zone " .. zone .. " has a " .. entity.name)

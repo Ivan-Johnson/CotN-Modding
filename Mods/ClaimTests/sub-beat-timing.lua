@@ -159,7 +159,7 @@ for _, step in ipairs({ { "Early", -0.15 }, { "OnBeat", 0 }, { "Late", 0.15 } })
 		testsApi.observe("beat", beat)
 		assert(beat and beat < 0.5, "2-1's beat is shorter than 1-1's 0.52 s, got " .. tostring(beat))
 		runeFuse(events)
-	end, { levelGen = { type = "natural", zone = 2 } })
+	end, { levelGen = { type = "natural", seed = 20240101, zone = 2 } })
 end
 
 -- Acting during the fuse springs the trap at once, and it still gets you. Left

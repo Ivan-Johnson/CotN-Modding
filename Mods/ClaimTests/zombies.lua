@@ -1,6 +1,4 @@
-local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
-local GameSession = require "necro.client.GameSession"
 local Tile = require "necro.game.tile.Tile"
 
 local testsApi = require "TestFramework.api"
@@ -205,58 +203,47 @@ end
 -- place, except where a bounce trap pushes it.
 testsApi.registerTest({
 	name = "naturalZombieFollowsTheRules",
-	levelGen = { type = "empty", mode = "SingleZone" },
+	-- Level 3 has zombies.
+	levelGen = { type = "natural", seed = 20240101, floor = 3, mode = "SingleZone" },
 	noBeat = true,
 	async = true,
 	onLoad = function(_, finish)
-		-- Level 3 has zombies. A level change from the first level takes effect
-		-- late, so go through level 2 and poll.
-		GameSession.goToLevel(2)
-		testsApi.afterTicks(400, function()
-			GameSession.goToLevel(3)
-			local function whenLoaded()
-				if CurrentLevel.getNumber() ~= 3 then
-					testsApi.afterTicks(10, whenLoaded)
+		-- Entities settle a moment after the level loads.
+		testsApi.afterTicks(300, function()
+			local zombies = {}
+			for entity in Entities.entitiesWithComponents({ "ai" }) do
+				if entity.name == "Zombie" then
+					local x, y = entity.position.x, entity.position.y
+					local d = entity.facingDirection.direction
+					table.insert(zombies, { entity = entity, x = x, y = y, d = d })
+				end
+			end
+			assert(#zombies >= 2, "level 3 has zombies")
+			local turns, steps = 0, 0
+			testsApi.play(fixtures.repeated("idle", 6), function(index)
+				if index % 2 == 0 then
 					return
 				end
-				testsApi.afterTicks(300, function()
-					local zombies = {}
-					for entity in Entities.entitiesWithComponents({ "ai" }) do
-						if entity.name == "Zombie" then
-							local x, y = entity.position.x, entity.position.y
-							local d = entity.facingDirection.direction
-							table.insert(zombies, { entity = entity, x = x, y = y, d = d })
-						end
+				for _, z in ipairs(zombies) do
+					local e = z.entity
+					local x, y, d = e.position.x, e.position.y, e.facingDirection.direction
+					local tx, ty = z.x + STEP[z.d][1], z.y + STEP[z.d][2]
+					if x == z.x and y == z.y then
+						assert(d == (z.d + 3) % 8 + 1, "a zombie that does not move turns round")
+						turns = turns + 1
+					elseif x == tx and y == ty then
+						assert(d == z.d, "a zombie that steps keeps its way")
+						steps = steps + 1
+					else
+						assert(bounceTrapAt(tx, ty), "a zombie left its line with no bounce trap")
+						assert(d == z.d, "a bounced zombie keeps its way")
 					end
-					assert(#zombies >= 2, "level 3 has zombies")
-					local turns, steps = 0, 0
-					testsApi.play(fixtures.repeated("idle", 6), function(index)
-						if index % 2 == 0 then
-							return
-						end
-						for _, z in ipairs(zombies) do
-							local e = z.entity
-							local x, y, d = e.position.x, e.position.y, e.facingDirection.direction
-							local tx, ty = z.x + STEP[z.d][1], z.y + STEP[z.d][2]
-							if x == z.x and y == z.y then
-								assert(d == (z.d + 3) % 8 + 1, "a zombie that does not move turns round")
-								turns = turns + 1
-							elseif x == tx and y == ty then
-								assert(d == z.d, "a zombie that steps keeps its way")
-								steps = steps + 1
-							else
-								assert(bounceTrapAt(tx, ty), "a zombie left its line with no bounce trap")
-								assert(d == z.d, "a bounced zombie keeps its way")
-							end
-							z.x, z.y, z.d = x, y, d
-						end
-					end, function()
-						assert(turns > 0 and steps > 0, "saw both steps and turns")
-						finish()
-					end)
-				end)
-			end
-			whenLoaded()
+					z.x, z.y, z.d = x, y, d
+				end
+			end, function()
+				assert(turns > 0 and steps > 0, "saw both steps and turns")
+				finish()
+			end)
 		end)
 	end,
 })
