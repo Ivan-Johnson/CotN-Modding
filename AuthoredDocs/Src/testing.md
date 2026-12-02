@@ -113,8 +113,9 @@ it as a regression test with real assertions.
   distribution, or that something never or always happens, goes in a
   statistical test: mark it `statistical = true` in `registerTest` and give
   it its full sample (`Docs/Adr/0017-statistical-tests-run-only-when-asked-for.md`
-  at the repo root), over a `fixtures.seedRange` chosen before its results
-  are seen. Only a run that names it, or passes `--statistical`, plays it,
+  at the repo root), chosen before its results are seen: a
+  `fixtures.seedRange`, or many trials in one run when the outcome is rolled
+  during play. Only a run that names it, or passes `--statistical`, plays it,
   so run it yourself after changing its file or page:
   `nix run .#itj-impure-tests -- --statistical --files <file>`;
   `build-release` warns when it skipped one. Never assert such a claim over a

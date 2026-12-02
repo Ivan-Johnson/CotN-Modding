@@ -249,11 +249,14 @@ end
 
 -- Next to the player in the open, the player's tile is one pick among the
 -- free tiles: a Bat or Bat2 hits on about a quarter of its actions, a Bat3 on
--- about an eighth, and it does not move when it hits.
+-- about an eighth, and it does not move when it hits. The hit is rolled
+-- during play, so it varies even under one run seed. Of 801 trials, the
+-- first is skipped; the bounds are about four standard deviations either
+-- side over the other 800.
 for _, typeName in ipairs(TYPES) do
 	asyncTest("batAdjacentHitChance" .. typeName, function(_, finish)
 		local hits, total = 0, 0
-		trials(typeName, 61, 1, 0, function()
+		trials(typeName, 801, 1, 0, function()
 			local player = fixtures.player()
 			if player.invincibility then
 				player.invincibility.remainingTurns = 0
@@ -271,13 +274,13 @@ for _, typeName in ipairs(TYPES) do
 		end, function()
 			testsApi.observe("hits", hits .. "/" .. total)
 			if typeName == "Bat3" then
-				assert(hits >= 1 and hits <= 16, "about one in eight")
+				assert(hits >= 63 and hits <= 137, "about one in eight")
 			else
-				assert(hits >= 5 and hits <= 27, "about one in four")
+				assert(hits >= 151 and hits <= 249, "about one in four")
 			end
 			finish()
 		end)
-	end)
+	end, { statistical = true })
 end
 
 -- The first level's own bats move the same way once the player comes close:
