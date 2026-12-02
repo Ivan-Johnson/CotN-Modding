@@ -12,14 +12,11 @@ local SEED = 20240101
 
 local player = fixtures.player
 local health = fixtures.health
+local priceTag = fixtures.priceTag
 local assertAt = fixtures.assertAt
 
 local function gold()
 	return Currency.get(player(), Currency.Type.GOLD)
-end
-
-local function priceTag(ware)
-	return ware.sale.priceTag ~= 0 and Entities.getEntityByID(ware.sale.priceTag) or nil
 end
 
 -- The shopkeeper, and his wares from left to right.

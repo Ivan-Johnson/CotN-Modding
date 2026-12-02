@@ -8,6 +8,7 @@ local fixtures = require "TestFramework.fixtures"
 
 local player = fixtures.player
 local health = fixtures.health
+local priceTag = fixtures.priceTag
 
 -- The fixed seed's 1-1 has no blood shop, so each test plays a single-zone
 -- run whose 1-1 has the blood shop's travel rune forced. The shop is a
@@ -26,10 +27,6 @@ local function named(name)
 		end
 	end
 	return list
-end
-
-local function priceTag(ware)
-	return ware.sale.priceTag ~= 0 and Entities.getEntityByID(ware.sale.priceTag) or nil
 end
 
 -- The blood shopkeeper, and his wares from left to right.

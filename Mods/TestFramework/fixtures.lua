@@ -408,6 +408,26 @@ local function grant(names)
 	end
 end
 
+-- The price tag of ware, an entity with a sale component, or nil when it
+-- has none.
+---@param ware table
+---@return table?
+local function priceTag(ware)
+	if ware.sale.priceTag == 0 then
+		return nil
+	end
+	return Entities.getEntityByID(ware.sale.priceTag)
+end
+
+-- Whether ware has a price tag, and the tag is active: a ware that has gone
+-- free keeps its tag, inactive.
+---@param ware table
+---@return boolean
+local function forSale(ware)
+	local tag = priceTag(ware)
+	return tag ~= nil and tag.priceTag.active
+end
+
 -- Names of the unheld items on tile (x, y).
 local function itemsAt(x, y)
 	local names = {}
@@ -490,6 +510,7 @@ return {
 	carries = carries,
 	countCarried = countCarried,
 	eventsOf = eventsOf,
+	forSale = forSale,
 	grant = grant,
 	health = health,
 	itemsAt = itemsAt,
@@ -497,6 +518,7 @@ return {
 	movePlayer = movePlayer,
 	openArena = openArena,
 	player = player,
+	priceTag = priceTag,
 	removeEnemies = removeEnemies,
 	repeated = repeated,
 	scene = scene,

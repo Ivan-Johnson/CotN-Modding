@@ -11,6 +11,8 @@ local fixtures = require "TestFramework.fixtures"
 
 local player = fixtures.player
 local health = fixtures.health
+local priceTag = fixtures.priceTag
+local forSale = fixtures.forSale
 local assertAt = fixtures.assertAt
 
 -- The run seed of every natural level here.
@@ -29,15 +31,6 @@ local function findKeeper(typeName)
 			return entity
 		end
 	end
-end
-
-local function priceTag(ware)
-	return ware.sale.priceTag ~= 0 and Entities.getEntityByID(ware.sale.priceTag) or nil
-end
-
-local function forSale(ware)
-	local tag = priceTag(ware)
-	return tag ~= nil and tag.priceTag.active
 end
 
 local function cost(ware)

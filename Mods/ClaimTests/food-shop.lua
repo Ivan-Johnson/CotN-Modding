@@ -9,6 +9,8 @@ local fixtures = require "TestFramework.fixtures"
 
 local player = fixtures.player
 local health = fixtures.health
+local priceTag = fixtures.priceTag
+local forSale = fixtures.forSale
 local assertAt = fixtures.assertAt
 
 -- Which secret room a level has depends on the run seed, so a shop test's run
@@ -33,15 +35,6 @@ local HEARTS = {
 	MiscHeartContainerEmpty = { "Empty Heart Container", 25, 2, 0 },
 	MiscHeartContainerEmpty2 = { "Empty Double Heart Container", 100, 4, 0 },
 }
-
-local function priceTag(ware)
-	return ware.sale.priceTag ~= 0 and Entities.getEntityByID(ware.sale.priceTag) or nil
-end
-
-local function forSale(ware)
-	local tag = priceTag(ware)
-	return tag ~= nil and tag.priceTag.active
-end
 
 local function cost(ware)
 	return priceTag(ware).priceTagCostCurrency.cost

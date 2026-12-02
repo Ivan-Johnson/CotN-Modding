@@ -178,6 +178,30 @@ api.registerTest({
 	end,
 })
 
+-- fixtures.priceTag finds a shop ware's price tag, and nil for an item with
+-- none; fixtures.forSale says whether the ware has a tag and it is active.
+api.registerTest({
+	name = "priceTagAndForSale",
+	levelGen = { type = "natural", seed = SEED },
+	onLoad = function()
+		local ware
+		for entity in Entities.entitiesWithComponents({ "sale" }) do
+			local tag = fixtures.priceTag(entity)
+			if tag then
+				assert(tag.id == entity.sale.priceTag, "the tag is the ware's own")
+				ware = ware or entity
+			end
+		end
+		assert(ware, "the level's shop has wares")
+		assert(fixtures.forSale(ware) == true, "a shop ware is for sale")
+		fixtures.priceTag(ware).priceTag.active = false
+		assert(fixtures.forSale(ware) == false, "a ware whose tag is inactive is not for sale")
+		local free = fixtures.spawn("Food1", 0, 0)
+		assert(fixtures.priceTag(free) == nil, "a spawned item has no tag")
+		assert(fixtures.forSale(free) == false, "a spawned item is not for sale")
+	end,
+})
+
 -- zone and floor start the test there: zone 2's third floor, level 7 of
 -- an all-zones run. Every level of the run carries the run seed.
 api.registerTest({

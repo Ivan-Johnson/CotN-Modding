@@ -45,7 +45,7 @@ end
 local function wares(keeper)
 	local list = {}
 	for entity in Entities.entitiesWithComponents({ "sale" }) do
-		local tag = entity.sale.priceTag ~= 0 and Entities.getEntityByID(entity.sale.priceTag)
+		local tag = fixtures.priceTag(entity)
 		local dx, dy = relative(keeper, entity)
 		local inRoom = math.abs(dx) <= 2 and dy >= 0 and dy <= 9
 		if inRoom and tag and tag.priceTagCostCurrency and entity.item and entity.item.holder == 0 then
