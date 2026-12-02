@@ -465,7 +465,8 @@ Registers a no-beat test that plays actions on an open arena. Fields:
   name, actions (list of action names), checks ({[index] = function(state, resolved)},
   run after the action at that index settles);
   radius (default 10): passed to openArena;
-  character (string?), levelGen (table?): as in api.lua's test table;
+  character (string?), levelGen (table?), expectFail (boolean|string?): as in
+    api.lua's test table;
   prepare (function?): runs after openArena and before setup, e.g. to spawn
     something or change the player;
   spawn ({typeName, x, y}?): spawns that entity next, as spawn above does;
@@ -484,6 +485,7 @@ local function scene(spec)
 		source = source,
 		character = spec.character,
 		levelGen = spec.levelGen,
+		expectFail = spec.expectFail,
 		noBeat = true,
 		async = true,
 		onLoad = function(_, finish)

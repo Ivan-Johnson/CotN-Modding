@@ -285,6 +285,19 @@ local function levelGenError(levelGen)
 	return nil
 end
 
+-- Why a test table is malformed, or nil if it is well formed. Exported for
+-- the framework's self-tests.
+local function malformedReason(test)
+	local expectFailType = type(test.expectFail)
+	return test.zone ~= nil and "zone is levelGen.zone now"
+		or levelGenError(test.levelGen)
+		or expectFailType ~= "nil"
+			and expectFailType ~= "boolean"
+			and expectFailType ~= "string"
+			and "expectFail must be a boolean or a pattern string"
+		or nil
+end
+
 local function registerTest(test)
 	assert(type(test.name) == "string", "registerTest requires a name")
 	assert(
@@ -293,13 +306,7 @@ local function registerTest(test)
 	)
 	-- A malformed test fails when it runs, rather than stopping its file's
 	-- other tests from registering.
-	local expectFailType = type(test.expectFail)
-	local malformed = test.zone ~= nil and "zone is levelGen.zone now"
-		or levelGenError(test.levelGen)
-		or expectFailType ~= "nil"
-			and expectFailType ~= "boolean"
-			and expectFailType ~= "string"
-			and "expectFail must be a boolean or a pattern string"
+	local malformed = malformedReason(test)
 	if malformed then
 		test.expectFail = nil
 		test.levelGen = nil
@@ -453,7 +460,7 @@ local function prepareTest(test)
 	if type(test.onLoad) ~= "function" then
 		return "beforeRun set no onLoad"
 	end
-	return levelGenError(test.levelGen)
+	return malformedReason(test)
 end
 
 local function runNextTest()
@@ -1111,6 +1118,7 @@ local M = {
 	levelSequence = levelSequence,
 	newRun = newRun,
 	send = send,
+	malformedReason = malformedReason,
 	waitForFiles = waitForFiles,
 }
 

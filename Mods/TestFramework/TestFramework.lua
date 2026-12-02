@@ -1,5 +1,7 @@
+local Boss = require "necro.game.level.Boss"
 local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
+local ExtraMode = require "necro.game.data.modifier.ExtraMode"
 local GameSession = require "necro.client.GameSession"
 local Map = require "necro.game.object.Map"
 local Music = require "necro.audio.Music"
@@ -689,5 +691,149 @@ steps.noBeat.scene("stepsCallErrorNamesItsLine", function(s)
 		error("deliberate")
 	end)
 end)
+
+-- A scene runs each check after the action at its index settles, given the
+-- setup's state and whether the action resolved. The second check fails on
+-- purpose, so a scene that never runs its checks XPASSes, and one that runs
+-- them at the wrong index fails another way.
+local sceneChecksRun = {}
+fixtures.scene({
+	name = "sceneRunsChecksByIndex",
+	actions = { "right", "right", "left" },
+	expectFail = "check 2 ran after check 1 at %(2,0%), resolved, with the setup's state",
+	setup = function()
+		sceneChecksRun = {}
+		return { fromSetup = true }
+	end,
+	checks = {
+		[1] = function()
+			sceneChecksRun[#sceneChecksRun + 1] = 1
+		end,
+		[2] = function(state, resolved)
+			local position = fixtures.player().position
+			error(string.format(
+				"check 2 ran after check %s at (%d,%d), %s, with %s",
+				table.concat(sceneChecksRun, ","),
+				position.x,
+				position.y,
+				resolved and "resolved" or "unresolved",
+				state.fromSetup and "the setup's state" or "another state"
+			))
+		end,
+	},
+})
+
+-- play calls afterEach with each action's index and name, and whether the
+-- turn advanced: a diagonal, which Cadence ignores, does not. Then finished.
+api.registerTest({
+	name = "playReportsEachAction",
+	noBeat = true,
+	async = true,
+	onLoad = function(_, finish)
+		fixtures.openArena(3)
+		local seen = {}
+		api.play({ "right", "up_right", "left" }, function(index, name, resolved)
+			seen[#seen + 1] = string.format("%d:%s:%s", index, name, tostring(resolved))
+		end, function()
+			local got = table.concat(seen, " ")
+			assert(got == "1:right:true 2:up_right:false 3:left:true", "afterEach saw " .. got)
+			finish()
+		end)
+	end,
+})
+
+-- The item helpers: grant gives the player items, which carried, carries,
+-- countCarried and slotItem then see, and itemsAt and itemsNear find the
+-- unheld items on the floor, not the held ones.
+api.registerTest({
+	name = "itemHelpers",
+	onLoad = function()
+		fixtures.openArena(3)
+		local before = fixtures.carried()
+		assert(not fixtures.carries("RingCourage"), "the player starts with a ring: " .. before)
+		assert(fixtures.slotItem("ring") == "none", "the ring slot holds " .. fixtures.slotItem("ring"))
+		fixtures.grant({ "RingCourage", "Food1" })
+		assert(fixtures.carries("RingCourage"), "grant gave no ring: " .. fixtures.carried())
+		local rings = fixtures.countCarried("RingCourage")
+		assert(rings == 1, "the player carries " .. rings .. " rings")
+		assert(fixtures.countCarried("Torch2") == 0, "countCarried counts an item the player lacks")
+		assert(fixtures.slotItem("ring") == "RingCourage", "the ring slot holds " .. fixtures.slotItem("ring"))
+		local names = {}
+		for name in (before .. ",Food1,RingCourage"):gmatch("[^,]+") do
+			names[#names + 1] = name
+		end
+		table.sort(names)
+		local expected = table.concat(names, ",")
+		assert(fixtures.carried() == expected, "carried " .. fixtures.carried() .. ", not " .. expected)
+		fixtures.spawn("Food2", 2, 0)
+		fixtures.spawn("Food3", -1, 1)
+		fixtures.spawn("Food3", -1, 1)
+		local here = table.concat(fixtures.itemsAt(-1, 1), ",")
+		assert(here == "Food3,Food3", "items at (-1,1): " .. here)
+		assert(#fixtures.itemsAt(0, 0) == 0, "itemsAt saw the player's held items")
+		local near = table.concat(fixtures.itemsNear(1), " ")
+		assert(near == "Food3@-1,1 Food3@-1,1", "items near: " .. near)
+		near = table.concat(fixtures.itemsNear(2), " ")
+		assert(near == "Food2@2,0 Food3@-1,1 Food3@-1,1", "items within 2: " .. near)
+	end,
+})
+
+-- levelGen.boss sets the boss of a boss level: Death Metal in zone 1, whose
+-- boss level holds King Conga unless told otherwise.
+api.registerTest({
+	name = "levelGenSetsTheBoss",
+	levelGen = { type = "natural", seed = SEED, floor = 4, mode = "SingleZone", boss = Boss.Type.DEATH_METAL },
+	onLoad = function()
+		local bosses = {}
+		for entity in Entities.entitiesWithComponents({ "boss" }) do
+			bosses[#bosses + 1] = entity.name
+		end
+		table.sort(bosses)
+		local found = table.concat(bosses, ",")
+		assert(found == "Deathmetal", "the boss level holds " .. found)
+	end,
+})
+
+-- levelGen.extraMode plays the run in that extra mode, and not in no-beat mode.
+api.registerTest({
+	name = "levelGenSetsTheExtraMode",
+	levelGen = { type = "natural", seed = SEED, extraMode = ExtraMode.Type.NO_RETURN },
+	onLoad = function()
+		assert(ExtraMode.isActive(ExtraMode.Type.NO_RETURN), "the run is not in no-return mode")
+		assert(not ExtraMode.isActive(ExtraMode.Type.NO_BEAT), "the run is in no-beat mode too")
+	end,
+})
+
+-- What beforeRun changes is checked as registerTest checks a test: a zone
+-- outside levelGen fails the test before its run starts.
+api.registerTest({
+	name = "beforeRunIsChecked",
+	expectFail = "zone is levelGen.zone now",
+	beforeRun = function(test)
+		test.zone = 2
+		test.onLoad = function() end
+	end,
+})
+
+-- registerTest turns a malformed test into one that fails with why it is
+-- malformed, so the rest of its file still registers; malformedReason says why.
+-- A self-test cannot register a malformed test, which would stay registered
+-- and fail every later suite, so this checks malformedReason itself.
+api.registerTest({
+	name = "malformedTestsAreRejected",
+	onLoad = function()
+		local cases = {
+			{ test = { zone = 2 }, error = "zone is levelGen.zone now" },
+			{ test = { levelGen = { type = "generated" } }, error = 'levelGen.type must be "natural" or "empty"' },
+			{ test = { levelGen = { type = "empty", floor = 2 } }, error = "an empty levelGen takes only mode, not floor" },
+			{ test = { expectFail = 1 }, error = "expectFail must be a boolean or a pattern string" },
+			{ test = { levelGen = { type = "natural", seed = SEED }, expectFail = "x" }, error = nil },
+		}
+		for _, case in ipairs(cases) do
+			local got = api.malformedReason(case.test)
+			assert(got == case.error, string.format("expected %s, got %s", tostring(case.error), tostring(got)))
+		end
+	end,
+})
 
 print("[TestFramework] ready")
