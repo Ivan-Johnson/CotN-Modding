@@ -59,15 +59,20 @@ local function trials(typeName, count, x, y, prepare, actions, afterEach, onDone
 	nextTrial()
 end
 
-local function asyncTest(name, body, levelGen)
-	testsApi.registerTest({
+-- Registers a no-beat async test with body as its onLoad, and any other
+-- registerTest fields in fields, such as levelGen or statistical.
+local function asyncTest(name, body, fields)
+	local test = {
 		name = name,
-		levelGen = levelGen,
 		noBeat = true,
 		async = true,
 		timeoutTicks = 120000,
 		onLoad = body,
-	})
+	}
+	for key, value in pairs(fields or {}) do
+		test[key] = value
+	end
+	testsApi.registerTest(test)
 end
 
 -- A bat whose only free neighbour is the player's tile attacks every time it
@@ -164,10 +169,8 @@ for _, typeName in ipairs(TYPES) do
 	asyncTest("batRandomWalk" .. typeName, function(_, finish)
 		local s = { acts = 0, moves = 0, diagonal = 0, closer = 0, expectedCloser = 0, outcomes = {} }
 		local last, hp, actedLast
-		-- A Bat acts half as often, so it gets twice the trials. A small
-		-- sample (api.smallSample) plays one trial and skips the statistics.
-		local small = testsApi.smallSample()
-		local count = small and 1 or typeName == "Bat" and 16 or 8
+		-- A Bat acts half as often, so it gets twice the trials.
+		local count = typeName == "Bat" and 16 or 8
 		trials(typeName, count, 2, 1, nil, fixtures.repeated("idle", 24), function(index, bat)
 			if index == 1 then
 				last = { x = 2, y = 1 }
@@ -224,10 +227,6 @@ for _, typeName in ipairs(TYPES) do
 					testsApi.observe(key, value)
 				end
 			end
-			if small then
-				finish()
-				return
-			end
 			assert(s.moves >= 0.95 * s.acts, "a bat steps on nearly every action")
 			if typeName == "Bat3" then
 				assert(s.diagonal >= 0.3 * s.moves, "a Bat3 often steps diagonally")
@@ -245,7 +244,7 @@ for _, typeName in ipairs(TYPES) do
 			assert(distinct >= 4, "trials end in different places")
 			finish()
 		end)
-	end)
+	end, { statistical = true })
 end
 
 -- Next to the player in the open, the player's tile is one pick among the
@@ -313,4 +312,4 @@ asyncTest("batNaturalBatsMoveTheSame", function(_, finish)
 		assert(moves >= 10, "the level's Bats moved")
 		finish()
 	end)
-end, { type = "natural", seed = 20240101, mode = "SingleZone" })
+end, { levelGen = { type = "natural", seed = 20240101, mode = "SingleZone" } })

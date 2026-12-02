@@ -109,20 +109,18 @@ it as a regression test with real assertions.
   moved to steps use `fixtures.scene`, or `noBeat = true` and `async = true`
   with `api.play`. Check `fixtures.lua` before writing your own wallColumn,
   health, or item helper (itemsAt, carries, grant, slotItem).
-* A survey test, one that checks odds or what a set of levels holds over
-  many runs or trials, plays each run from a seed of its own, from a list
-  fixed in the test: an odds or "never" claim takes a `fixtures.seedRange`
-  chosen before its results are seen, while a claim that something turns
-  up may name the seeds that show it. It calls `api.smallSample()` from
-  `onLoad` and, when it returns true, plays only a few runs or trials and
-  skips the assertions that need the full sample. A harness change runs
-  every test that way (`nix run .#itj-impure-tests -- --small-samples`), so
-  that the change still exercises the survey code without waiting minutes
-  for it. `fixtures.zoneCensus` and `fixtures.assertAllPresent` do this
-  themselves. Mark a survey test too slow to play in full with its file
-  `slow = true` in `registerTest`: it then takes its small sample in every
-  run without `--slow`. Run it with `nix run .#itj-impure-tests -- --slow <its name>`
-  after changing its page or the harness.
+* A claim that holds only over a large random sample, such as odds, a
+  distribution, or that something never or always happens, goes in a
+  statistical test: mark it `statistical = true` in `registerTest` and give
+  it its full sample (`Docs/Adr/0017-statistical-tests-run-only-when-asked-for.md`
+  at the repo root), over a `fixtures.seedRange` chosen before its results
+  are seen. Only a run that names it, or passes `--statistical`, plays it,
+  so run it yourself after changing its file or page:
+  `nix run .#itj-impure-tests -- --statistical --files <file>`;
+  `build-release` warns when it skipped one. Never assert such a claim over a
+  few seeds. A claim that something turns up at all stays deterministic:
+  hard-code a seed, or a few, that show it, with a comment on what each
+  covers.
 * To check what a zone's levels hold, survey them with `fixtures.zoneCensus`,
   which plays one run per seed it is given.
 * Played to the beat, `api.play` holds each input until the next beat is

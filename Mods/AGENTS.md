@@ -96,11 +96,11 @@ do not: each group's role and what it is coupled to.
   Writing, linting and running a test: `AuthoredDocs/Src/testing.md`.
 * `build-release`, which the `commit-msg` and `pre-push` hooks run, runs only
   the live tests the changed paths can affect, through `itj-impure-tests
-  --files`, or every test with survey tests at their small sample, through
-  `itj-impure-tests --small-samples`, when the harness changed.
-  `itj-impure-scope.bash` decides; its header has the rules (ADR 0008). A game update changes no path, so after one, run everything:
-  `nix run .#itj-impure-tests -- --slow`, which also gives slow tests their
-  full sample.
+  --files`, or every test when the harness changed. It never runs a
+  **Statistical test**, and warns when it skipped one (ADR 0017).
+  `itj-impure-scope.bash` decides; its header has the rules (ADR 0008). A
+  game update changes no path, so after one, run everything:
+  `nix run .#itj-impure-tests -- --statistical`.
 * `luajit` is on `PATH` for running small Lua snippets.
 * Assume by default that CotN is already running with an unpacked mod
   loaded; don't ask the user to confirm this or to run

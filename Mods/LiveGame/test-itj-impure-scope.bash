@@ -9,15 +9,30 @@ root=$1
 
 failures=0
 
-# expect ANSWER PATH...: with no paths, feeds empty input.
+# expect ANSWER PATH...: with no paths, feeds empty input. The answer goes
+# to stdout, and stderr must stay empty.
 expect() {
-	local want=$1 got
-	shift
-	got=$(printf '%s\n' "$@" | itj-impure-scope "$root")
+	expectWarning "" "$@"
+}
+
+# expectWarning WARNING ANSWER PATH...: as expect, with WARNING on stderr.
+expectWarning() {
+	local warning=$1
+	local want=$2
+	local got
+	local stderr
+	shift 2
+	stderr=$(mktemp)
+	got=$(printf '%s\n' "$@" | itj-impure-scope "$root" 2>"$stderr")
 	if [ "$want" != "$got" ]; then
 		echo "FAIL: [$*] gave '$got', wanted '$want'" >&2
 		failures=$((failures + 1))
 	fi
+	if [ "$warning" != "$(cat "$stderr")" ]; then
+		echo "FAIL: [$*] warned '$(cat "$stderr")', wanted '$warning'" >&2
+		failures=$((failures + 1))
+	fi
+	rm "$stderr"
 }
 
 # Harmless paths run nothing. The first page is fictional on purpose, so that
@@ -50,22 +65,30 @@ expect marv-tests.lua Mods/MarvTheCowardlySheep/MarvTheCowardlySheep.lua
 expect "$(printf 'marv-tests.lua\ntests.lua')" Mods/MarvTheCowardlySheep/mod.json Mods/HelloWorld/tests.lua
 expect none Mods/MarvTheCowardlySheep/GLOSSARY.md
 
-# The harness runs everything, survey tests at their small sample except in
-# the files the other rules select.
-small="args: --small-samples"
-expect "$small" Mods/TestFramework/README.md
-expect "$small" Mods/LiveGame/install-mods.bash
-expect "$small" Mods/LiveGame/live-game-run.bash Mods/LiveGame/test-live-game-run.bash
-expect "$small" Mods/LiveGame/itj-impure-tests.bash
-expect "$small" Mods/LiveGame/itj-impure-scope.bash
-expect "$small" Mods/LiveGame/bundle-layout.lua
-expect "$small" Mods/flake-module.nix flake.nix flake.lock
-expect "$small" Docs/a.md Mods/TestFramework/api.lua
-expect "$small weapons.lua" Mods/ClaimTests/weapons.lua Mods/TestFramework/api.lua
-expect "$small bombs.lua,tests.lua" flake.nix AuthoredDocs/Src/bombs.md Mods/HelloWorld/mod.json
-expect "$small" Mods/TestFramework/api.lua Mods/ClaimTests/deleted.lua
+# The harness runs every deterministic test.
+expect all Mods/TestFramework/README.md
+expect all Mods/LiveGame/install-mods.bash
+expect all Mods/LiveGame/live-game-run.bash Mods/LiveGame/test-live-game-run.bash
+expect all Mods/LiveGame/itj-impure-tests.bash
+expect all Mods/LiveGame/itj-impure-scope.bash
+expect all Mods/LiveGame/bundle-layout.lua
+expect all Mods/flake-module.nix flake.nix flake.lock
+expect all Docs/a.md Mods/TestFramework/api.lua
+expect all Mods/ClaimTests/weapons.lua Mods/TestFramework/api.lua
+expect all flake.nix AuthoredDocs/Src/bombs.md Mods/HelloWorld/mod.json
+expect all Mods/TestFramework/api.lua Mods/ClaimTests/deleted.lua
 
-# Anything no rule names runs everything at full size, even beside the harness.
+# A change to a file with statistical tests, or to its page, runs its
+# deterministic tests and warns that its statistical ones did not run,
+# whatever else runs.
+statistical="itj-impure-scope: warning: these files' statistical tests do not run; run them with: nix run .#itj-impure-tests -- --statistical --files"
+expectWarning "$statistical bats.lua" bats.lua Mods/ClaimTests/bats.lua
+expectWarning "$statistical bats.lua,secret-shops.lua" "$(printf 'bats.lua\nsecret-shops.lua\nweapons.lua')" \
+	AuthoredDocs/Src/bats.md Mods/ClaimTests/weapons.lua AuthoredDocs/Src/secret-shops.md
+expectWarning "$statistical bats.lua" all Mods/ClaimTests/bats.lua Mods/TestFramework/api.lua
+expectWarning "$statistical bats.lua" all Mods/unknown.txt Mods/ClaimTests/bats.lua
+
+# Anything no rule names runs everything, even beside the harness.
 expect all Mods/ClaimTests/sub/weapons.lua
 expect all Mods/ClaimTests/mod.json
 expect all Mods/TestFramework/api.lua Mods/unknown.txt

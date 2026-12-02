@@ -345,19 +345,14 @@ A live test that backs a claim made in one authored doc. Each file of claim
 tests backs exactly one doc.
 _Avoid_: Doc test, docs test
 
-**Survey test**:
-A live test whose claim holds over a sample: odds, or what a set of levels
-holds, drawn over many runs, each from a run seed of its own, or many
-trials. When only the harness changed, it takes its small sample
-(`api.smallSample`), which exercises the same code without the assertions
-that need the full sample (ADR 0008).
-_Avoid_: Statistical test
-
-**Slow test**:
-A survey test whose full sample is too slow to play whenever its file runs,
-marked `slow = true` in `registerTest`. It takes its small sample unless the
-run asks for slow tests' full samples (`--slow`).
-_Avoid_: By-name test
+**Statistical test**:
+A live test whose claim holds only over a large random sample: odds, a
+distribution, or that something never or always happens. Only a run that
+names it, or asks for the statistical tests of its selection, plays it, and
+always at its full sample. Any other live test is deterministic: it plays
+fixed run seeds, and plays whenever its file runs. A **Code test** or a
+**Claim test** may be either.
+_Avoid_: Survey test, slow test, small sample
 
 **Test framework**:
 The **Mod** `TestFramework`, which mods `require` to register **Code tests**

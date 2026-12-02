@@ -16,25 +16,23 @@
 # reinstalls the whole bundle (Docs/Adr/0009-one-module-owns-the-live-game-instance.md).
 usage() {
         cat <<'EOF'
-Usage: itj-impure-tests [--repeat N] [--slow] [TEST_NAME | --files FILE,FILE... |
-                         --small-samples [FILE,FILE...]]
+Usage: itj-impure-tests [--repeat N] [--statistical] [TEST_NAME | --files FILE,FILE...]
        itj-impure-tests --help
 
-With no argument, runs every test. With a name, runs only that test (still
-from its own run seed) and fails if no registered test has it; it takes one
-name, and --files runs several tests. With --files, runs only the tests
-registered by the named test files (basenames, e.g. weapons.lua), in
-registration order. With --small-samples, runs every test, and each survey
-test takes its small sample unless its file is named (`api.smallSample` in
-TestFramework/api.lua).
+With no argument, runs every deterministic test. With a name, runs only that
+test, statistical or not, from its own run seed, and fails if no registered
+test has it; it takes one name, and --files runs several tests. With --files,
+runs only the deterministic tests registered by the named test files
+(basenames, e.g. weapons.lua), in registration order.
 
-A slow survey test (`slow` in registerTest) takes its small sample in every
-run unless --slow is given, which gives it its full sample.
+--statistical adds the statistical tests (`statistical` in registerTest,
+TestFramework/api.lua) of the selection, each at its full sample; with no
+selection it runs every test.
 
 With --repeat N (1 to 9999), runs the selection in N rounds in a row,
 stopping at the first round that fails, and totals every round's results;
 when N > 1 the last line ends with " over R of N rounds". --repeat comes
-first, then --slow.
+first, then --statistical.
 
 Values a test reports with `api.observe` appear as
 `OBSERVED <test> <key>=<value>` lines in the output.
@@ -69,13 +67,13 @@ if [ "${1:-}" = --repeat ]; then
         shift 2
 fi
 
-slow=0
-if [ "${1:-}" = --slow ]; then
-        slow=1
+statistical=0
+if [ "${1:-}" = --statistical ]; then
+        statistical=1
         shift
 fi
 
-# The selection form (all, name, files or small-samples) and the most
+# The selection form (all, name or files) and the most
 # arguments it takes, counting the option itself.
 mode=all
 maxArgs=0
@@ -90,10 +88,6 @@ case "${1:-}" in
         if [ -z "${2:-}" ]; then
                 usageError "--files needs a comma-separated list of test files"
         fi
-        ;;
---small-samples)
-        mode=small-samples
-        maxArgs=2
         ;;
 -*)
         usageError "unknown option $1"
@@ -242,16 +236,12 @@ if ((${#claimFiles[@]} == 0)); then
         runClaim=0
 fi
 
-if ((slow)); then
-        codeArgs+=(--slow)
-        claimArgs+=(--slow)
+if ((statistical)); then
+        codeArgs+=(--statistical)
+        claimArgs+=(--statistical)
 fi
 
-if [ "$mode" = small-samples ]; then
-        IFS=, read -ra fullList <<<"${2:-}"
-        codeArgs+=(--small-samples-except "${fullList[@]}")
-        claimArgs+=(--small-samples-except "${fullList[@]}" -- "${claimFiles[@]}")
-elif [ "$mode" = files ]; then
+if [ "$mode" = files ]; then
         codeList=()
         claimList=()
         IFS=, read -ra fileList <<<"$2"

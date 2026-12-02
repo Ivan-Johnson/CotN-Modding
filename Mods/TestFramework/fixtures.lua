@@ -143,12 +143,11 @@ in `seeds`, each started with api.newRun, and calls andThen(census). The runs
 are all-zones runs, or single-zone runs if singleZone is set (zone 1 only):
 census.levels is the number of levels surveyed, and census.tiles and
 census.entities map each tile and entity type name to the number of those
-levels that hold it. Give the test a timeoutTicks of about 1500 per run. For
-a small sample (api.smallSample) it surveys the first seed's run. Its seeds
-copy pytest.mark.parametrize's explicit list of values, as seedRange does.
+levels that hold it. Give the test a timeoutTicks of about 1500 per run. Its
+seeds copy pytest.mark.parametrize's explicit list of values, as seedRange
+does.
 ]]
 local function zoneCensus(zone, seeds, singleZone, andThen)
-	local runs = testsApi.smallSample() and 1 or #seeds
 	local modeName = singleZone and "SingleZone" or "AllZones"
 	local mode = GameSession.Mode[modeName]
 	local census = { levels = 0, tiles = {}, entities = {} }
@@ -187,7 +186,7 @@ local function zoneCensus(zone, seeds, singleZone, andThen)
 		end
 		run = run + 1
 		floor = 1
-		if run > runs then
+		if run > #seeds then
 			andThen(census)
 			return
 		end
@@ -198,10 +197,10 @@ local function zoneCensus(zone, seeds, singleZone, andThen)
 	nextLevel()
 end
 
--- The count seeds from first on, as a list, e.g. a survey's runs. Copies
+-- The count seeds from first on, as a list, e.g. a zone census's runs. Copies
 -- pytest.mark.parametrize's explicit list of values, as Python's
--- range(first, first + count) builds it; a survey plays them inside one test
--- because its claim aggregates over the runs.
+-- range(first, first + count) builds it; a test plays them inside itself
+-- when its claim aggregates over the runs.
 local function seedRange(first, count)
 	local seeds = {}
 	for index = 1, count do
@@ -211,12 +210,7 @@ local function seedRange(first, count)
 end
 
 -- Asserts that each of names is a key of counts, such as a zoneCensus map.
--- Asserts nothing for a small sample (api.smallSample), which a rare name can
--- miss.
 local function assertAllPresent(counts, names, what)
-	if testsApi.smallSample() then
-		return
-	end
 	local missing = {}
 	for _, name in ipairs(names) do
 		if not counts[name] then

@@ -93,10 +93,13 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
     the player acts, so a test can step enemies one action at a time; delayed
     effects such as traps still land in real time (AuthoredDocs/Src/testing.md,
     "No-beat mode")
-  slow (boolean?)         - marks a survey test whose full sample is too slow
-    to play whenever its file runs: it takes its small sample (smallSample)
-    in every run unless the run asks for slow tests' full samples
-    (`test-harness run --slow`)
+  statistical (boolean?)  - marks a statistical test (Mods/GLOSSARY.md):
+    it plays only in a run that names it or asks for statistical tests
+    (`test-harness run --statistical`), and always at its full sample.
+    Copies a custom pytest marker with the `--runslow` option of pytest's
+    "Control skipping of tests according to command line option" example,
+    which adds the marked tests to a run that otherwise skips them; unlike
+    it, a run that names the test plays it (Docs/Adr/0017)
   tempo (number?)         - how many times its normal speed a beat-mode test
     plays the music, and with it the game (default 8, the most the game
     allows); 1 plays it at normal speed, e.g. to measure a tempo trap.
@@ -214,20 +217,24 @@ end
 
 -- The tests of testList that any of selectors selects, in order (all of
 -- them when selectors is empty), then the selectors that select no test.
--- A test with no file does not count as a match for a file selector.
-local function selectTests(selectors, testList)
+-- A statistical test is left out unless statistical is set or a selector is
+-- its name, though it still counts as a match. A test with no file does not
+-- count as a match for a file selector.
+local function selectTests(selectors, testList, statistical)
 	local selected = {}
 	local matched = {}
 	local unmatched = {}
 	for _, test in ipairs(testList) do
 		local keep = #selectors == 0
+		local named = false
 		for _, selector in ipairs(selectors) do
 			if selects(selector, test) then
 				keep = true
 				matched[selector] = matched[selector] or test.file ~= nil or not selector:match("%.lua$")
 			end
+			named = named or selector == test.name
 		end
-		if keep then
+		if keep and (statistical or named or not test.statistical) then
 			selected[#selected + 1] = test
 		end
 	end
@@ -241,33 +248,6 @@ end
 
 -- Counts both regular failures and unexpected passes (XPASS)
 local failureCount = 0
-
--- The set of files whose survey tests keep their full sample: nil until the
--- suite starts, and for a run at full size.
-local fullSampleFiles = nil
--- Whether the running suite gives slow tests their full sample.
-local slowSuite = false
-
--- Whether test takes its small sample in a run with fullFiles (see
--- fullSampleFiles) that does (slowRun) or does not give slow tests their full
--- sample.
-local function isSmallSample(test, fullFiles, slowRun)
-	if test.slow then
-		return not slowRun
-	end
-	return fullFiles ~= nil and test.file ~= nil and not fullFiles[test.file]
-end
-
--- Whether the running survey test should take its small sample: a few runs or
--- trials that exercise the same code, with the assertions that need the full
--- sample skipped. A test with no file tag keeps its full sample unless it is
--- slow (registerTest).
-local function smallSample(...)
-	-- An argument is a policy from before slow tests were marked.
-	assert(select("#", ...) == 0, "smallSample takes no argument; mark a slow test slow = true")
-	assert(currentTest, "smallSample may only be called from a running test")
-	return isSmallSample(currentTest, fullSampleFiles, slowSuite)
-end
 
 -- Reports a value the running test observed, as an "OBSERVED" line beside
 -- the test's PASS/FAIL line, so a test can answer a question about the game
@@ -970,14 +950,14 @@ local NEW_RUN_SETTLE_TICKS = 100
 Starts a new run from levelGen, a natural levelGen (see the test table) that
 starts on floor 1, in place of the run the test plays, and calls andThen()
 once its first level has loaded and settled. Use it for a test that plays
-several runs, such as a survey, each from a seed of its own: a survey takes
-them from fixtures.seedRange, and a natural test that passes its onLoad's
-seed replays its own run. levelGen applies until the test ends or calls newRun again.
+several runs, such as a zone census, each from a seed of its own: such a
+test takes them from fixtures.seedRange or names them, and a natural test
+that passes its onLoad's seed replays its own run. levelGen applies until the test ends or calls newRun again.
 ]]
 local function newRun(levelGen, andThen)
 	assert(currentTest and currentTest.started, "newRun may only be called from a running test")
 	assert(levelGen.type == "natural", "newRun takes a natural levelGen")
-	assert(isInteger(levelGen.seed), "newRun takes a run seed, levelGen.seed: give each run of a survey its own")
+	assert(isInteger(levelGen.seed), "newRun takes a run seed, levelGen.seed: give each run its own")
 	assert((levelGen.floor or 1) == 1, "newRun starts on floor 1")
 	currentRun = levelGen
 	local loadsBefore = levelLoads
@@ -1053,17 +1033,17 @@ local function startQueue()
 	runNextTest()
 end
 
--- Queues the installed tests the selectors select (see selects),
--- then runs them. A test whose file is no longer installed stays registered
+-- Queues the installed tests the selectors select (see selectTests), then
+-- runs them. A test whose file is no longer installed stays registered
 -- when its mod is removed without a reload of this module, and is skipped.
-local function runSuite(selectors)
+local function runSuite(selectors, statistical)
 	local installed = {}
 	for _, test in ipairs(tests) do
 		if not test.source or FileIO.exists(test.source) then
 			installed[#installed + 1] = test
 		end
 	end
-	local selected, unmatched = selectTests(selectors, installed)
+	local selected, unmatched = selectTests(selectors, installed, statistical)
 	queue = selected
 	for _, selector in ipairs(unmatched) do
 		failureCount = failureCount + 1
@@ -1075,15 +1055,13 @@ end
 --[[
 The `run` procedure: runs a suite, and replies when it ends with {failures,
 ticks}, or with {stopped = true, reason, failures} when stopped. params:
-  select ({string}?)             - selectors (see selects); none selects
-    every test
-  expect ({string}?)             - basenames of the files that must have
-    registered a test before the suite starts; one that has not after
+  select ({string}?)     - selectors (see selects); none selects every test
+  expect ({string}?)     - basenames of the files that must have registered
+    a test before the suite starts; one that has not after
     EXPECT_TIMEOUT_TICKS fails the run
-  smallSamplesExcept ({string}?) - when given, every survey test takes its
-    small sample (smallSample), except those of these files
-  slow (boolean?)                - gives slow tests (registerTest) their full
-    sample; without it they take their small sample
+  statistical (boolean?) - adds the statistical tests (registerTest) the
+    selectors select, as pytest's `--runslow` example does; without it only
+    a selector naming one plays it
 Fails while a suite runs.
 ]]
 local function run(call, params)
@@ -1094,10 +1072,8 @@ local function run(call, params)
 	running = true
 	suiteCall = call
 	failureCount = 0
-	fullSampleFiles = params.smallSamplesExcept and setOf(params.smallSamplesExcept)
-	slowSuite = params.slow == true
 	waitForFiles(setOf(params.expect or {}), tests, EXPECT_TIMEOUT_TICKS, function()
-		runSuite(params.select or {})
+		runSuite(params.select or {}, params.statistical == true)
 	end, function(missing)
 		failureCount = failureCount + 1
 		log("FAIL", "expectedFiles", "no test registered from " .. table.concat(missing, " "))
@@ -1161,7 +1137,5 @@ return {
 	levelSequence = levelSequence,
 	newRun = newRun,
 	send = send,
-	smallSample = smallSample,
-	isSmallSample = isSmallSample,
 	waitForFiles = waitForFiles,
 }

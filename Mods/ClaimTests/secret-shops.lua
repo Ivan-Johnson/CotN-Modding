@@ -13,8 +13,8 @@ A test needs a secret room on level 1, or many runs' level sequences. A run's
 sequence names each level's secret room as `secretRoom = "TravelRune<N>"`. A
 test gets a chosen room on level 1, and on no other, from its levelGen
 (roomLevel below). On the level 1 of ROOM_SEED's run, the cracked wall is then
-at (-10,14) and the room's rune at (-19,-13). A survey plays one run per seed
-of a fixtures.seedRange.
+at (-10,14) and the room's rune at (-19,-13). A test of many runs plays one
+run per seed it names or takes from a fixtures.seedRange.
 ]]
 
 local ROOM_SEED = 20240101
@@ -169,25 +169,69 @@ testsApi.registerTest({
 	end,
 })
 
+-- Single Zone runs: every room but the transmogrifier turns up on every
+-- regular floor. A run has at most one room per floor, so it takes at least
+-- seven runs to show all 21; no seven of the seeds 41 to 400, which a scan
+-- tried, do. So the test plays the zone 1 runs of these eight, each with the
+-- rooms (TravelRune<N>@floor) it shows.
+local EVERY_ROOM_SEEDS = {
+	76, -- 2@1, 5@2, 4@3
+	98, -- 5@1, 6@2
+	100, -- 7@1, 2@2, 6@3
+	179, -- 8@1, 4@2, 7@3
+	196, -- 3@1, 2@3
+	197, -- 8@2, 5@3
+	212, -- 6@1, 3@2, 8@3
+	221, -- 4@1, 7@2, 3@3
+}
+testsApi.registerTest({
+	name = "secretShopsEveryRoomOnEveryFloor",
+	levelGen = { type = "empty", mode = "SingleZone" },
+	async = true,
+	timeoutTicks = 30000,
+	onLoad = function(_, finish)
+		local kindFloors = {}
+		local done = 0
+		local function options()
+			return { type = "natural", seed = EVERY_ROOM_SEEDS[done + 1], zone = 1, mode = "SingleZone" }
+		end
+		local function check()
+			for _, level in ipairs(sequence) do
+				if level.secretRoom then
+					kindFloors[level.secretRoom .. "@" .. level.floor] = true
+				end
+			end
+			done = done + 1
+			if done < #EVERY_ROOM_SEEDS then
+				startRun(options(), check)
+				return
+			end
+			for kind = 2, 8 do
+				for floor = 1, 3 do
+					assert(kindFloors["TravelRune" .. kind .. "@" .. floor], "TravelRune" .. kind .. " on floor " .. floor)
+				end
+			end
+			finish()
+		end
+		startRun(options(), check)
+	end,
+})
+
 -- Single Zone runs, of each zone in turn: each regular floor has a secret room
 -- roughly half the time, the boss floor never; a run never repeats a room
--- and never gets the transmogrifier; every other room turns up on every
--- regular floor. Level 1 has a cracked wall exactly when it has a secret room.
--- A small sample (api.smallSample) plays one run of each zone and skips the
--- odds. The full sample takes about 40 s, so the test is slow (registerTest).
+-- and never gets the transmogrifier. Level 1 has a cracked wall exactly when
+-- it has a secret room. It takes about 40 s.
 testsApi.registerTest({
 	name = "secretShopsSingleZoneOdds",
-	slow = true,
+	statistical = true,
 	levelGen = { type = "empty", mode = "SingleZone" },
 	async = true,
 	timeoutTicks = 400000,
 	onLoad = function(_, finish)
-		local small = testsApi.smallSample()
-		local runs = small and 5 or 150
+		local runs = 150
 		local seeds = fixtures.seedRange(1, runs)
 		local done = 0
 		local perFloor = { 0, 0, 0 }
-		local kindFloors = {}
 		local function options()
 			return { type = "natural", seed = seeds[done + 1], zone = done % 5 + 1, mode = "SingleZone" }
 		end
@@ -202,7 +246,6 @@ testsApi.registerTest({
 					assert(not seen[level.secretRoom], where .. ": repeated " .. level.secretRoom)
 					seen[level.secretRoom] = true
 					perFloor[level.floor] = perFloor[level.floor] + 1
-					kindFloors[level.secretRoom .. "@" .. level.floor] = true
 				end
 			end
 			local cracked = crackedTiles()
@@ -216,18 +259,9 @@ testsApi.registerTest({
 				startRun(options(), check)
 				return
 			end
-			if small then
-				finish()
-				return
-			end
 			for floor = 1, 3 do
 				testsApi.observe("floor" .. floor, perFloor[floor])
 				assert(perFloor[floor] > runs * 0.3 and perFloor[floor] < runs * 0.6, "floor " .. floor .. ": " .. perFloor[floor])
-			end
-			for kind = 2, 8 do
-				for floor = 1, 3 do
-					assert(kindFloors["TravelRune" .. kind .. "@" .. floor], "TravelRune" .. kind .. " on floor " .. floor)
-				end
 			end
 			finish()
 		end
@@ -244,6 +278,7 @@ end
 -- level, the blood shop on 1-1 or 1-2.
 testsApi.registerTest({
 	name = "secretShopsAllZonesOneOfEach",
+	statistical = true,
 	async = true,
 	timeoutTicks = 200000,
 	onLoad = function(_, finish)
@@ -419,16 +454,17 @@ for _, case in ipairs({ { 2, "left" }, { 2, "idle" }, { 4, "left" }, { 5, "left"
 end
 
 -- Some characters never meet some rooms: in their All Zones runs the banned
--- rooms are missing and every other room appears once. Three runs each.
+-- rooms are missing and every other room appears once. Thirty runs each.
 local BANS = { Aria = { 3, 5 }, Coda = { 3, 5 }, Dove = { 2 }, Monk = { 8 } }
 for character, banned in pairs(BANS) do
 	testsApi.registerTest({
 		name = "secretShopsCharacterBans" .. character,
+		statistical = true,
 		character = character,
 		async = true,
-		timeoutTicks = 60000,
+		timeoutTicks = 200000,
 		onLoad = function(_, finish)
-			local seeds = fixtures.seedRange(1, 3)
+			local seeds = fixtures.seedRange(1, 30)
 			local runs = 0
 			local function nextRun()
 				runs = runs + 1

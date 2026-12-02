@@ -25,8 +25,9 @@ SELECTOR is a test's name, a mod's name (every test it registers), a test
 file's basename (`weapons.lua`), or MOD#STEM for one file of one mod
 (`ClaimTests#skeletons`). With several, every test any of them selects runs,
 in registration order; one that selects nothing fails the run. With none, or
---all, every registered test runs. A slow survey test (`slow` in
-registerTest) takes its small sample unless --slow is given.
+--all, every registered test runs. A statistical test (`statistical` in
+registerTest) runs only when a SELECTOR is its name or --statistical is
+given.
 
 On SIGINT, SIGTERM or SIGHUP it stops the suite, then exits. If it dies
 without doing so, e.g. of SIGKILL, the mod stops the suite once the
@@ -157,13 +158,11 @@ def parse_run_args(argv):
         "one that never does fails the run",
     )
     run.add_argument(
-        "--small-samples-except",
-        nargs="*",
-        metavar="FILE",
-        help="survey tests take their small sample (api.smallSample), except those of these files; "
-        "slow tests follow --slow instead",
+        "--statistical",
+        action="store_true",
+        help="also run the selected statistical tests, as the --runslow option of pytest's "
+        '"Control skipping of tests according to command line option" example does',
     )
-    run.add_argument("--slow", action="store_true", help="slow tests take their full sample")
     run.add_argument("--timeout", type=float, default=seconds("ITJ_GAME_TIMEOUT_SECONDS", 900), help="seconds")
     run.add_argument(
         "--stall",
@@ -211,8 +210,7 @@ def run(args):
     params = {
         "select": args.selectors,
         "expect": args.expect,
-        "smallSamplesExcept": args.small_samples_except,
-        "slow": args.slow,
+        "statistical": args.statistical,
     }
 
     def on_event(event, _data):

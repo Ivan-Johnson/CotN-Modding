@@ -19,10 +19,6 @@ on most commits and pushes.
 * **Install `HelloWorld` during claim runs, and run every claim test when
   its code changes.** Rejected in favour of never installing it with claim
   tests, which keeps a claim test's levels the same in every run.
-* **Skip survey tests on a harness change, and run them only when their own
-  file or page changes.** Rejected: they use harness code no other test
-  does (`fixtures.zoneCensus`, many runs back to back), so a harness change
-  could break them unseen until their page next changed.
 
 ## Consequences
 
@@ -35,11 +31,8 @@ on most commits and pushes.
   one more game reload.
 * A change to the harness (`Mods/TestFramework/`, the runner and install
   scripts in `Mods/LiveGame/`, `Mods/flake-module.nix`, `flake.nix`,
-  `flake.lock`) runs every test, but each survey test takes its small
-  sample: a few runs or trials that exercise the same code, with the
-  assertions that need the full sample skipped. A survey test whose own file
-  or page also changed keeps its full sample. A path that no list names runs
-  every test at full size, slow tests aside (below), so that the scope fails safe. The offline tests
+  `flake.lock`) runs every test, statistical tests aside (ADR 0017). A path
+  that no list names does the same, so that the scope fails safe. The offline tests
   (`Mods/LiveGame/test-*`) are not harness: `nix flake check` runs them, and
   the live suite never reads them.
 * Amended later: a commit, and a manual `build-release`, apply the rule to
@@ -53,13 +46,4 @@ on most commits and pushes.
   the last commit, and guessed at amends from the committing process, so a
   message-only amend could rerun every live test.
 * A game update changes no path in the repo, so it triggers no claim test.
-  After an update, force a full run: `nix run .#itj-impure-tests -- --slow`.
-* Amended later: a slow test (`slow = true` in `registerTest`), such as
-  `secretShopsSingleZoneOdds` at about 40 s in full, takes its small sample
-  in every run, its file's and page's included, unless the run passes
-  `--slow`. The test declares that it is slow; the run, not the test,
-  decides whether slow tests play in full, as pytest's markers and
-  command-line options do. An earlier version had each test pass a policy
-  to `api.smallSample` and took the full sample when a selector named the
-  test; that hid the policy inside the test's code and read intent from
-  the selectors.
+  After an update, force a full run (ADR 0017).

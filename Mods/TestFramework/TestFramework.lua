@@ -240,7 +240,7 @@ api.registerTest({
 	end,
 })
 
--- newRun takes a run seed, so a survey cannot replay one run by accident.
+-- newRun takes a run seed, so a test of several runs cannot replay one run by accident.
 api.registerTest({
 	name = "newRunRequiresASeed",
 	onLoad = function()
@@ -402,31 +402,16 @@ explicitFileTest = {
 }
 api.registerTest(explicitFileTest)
 
--- When a test takes its small sample: a slow one unless the run is slow, any
--- other one in a small-sample run unless its file keeps its full sample.
--- smallSample takes no argument.
-api.registerTest({
-	name = "smallSampleRules",
-	onLoad = function()
-		local tagged = { name = "odds", file = "a-tests.lua" }
-		local untagged = { name = "odds" }
-		local slow = { name = "odds", file = "a-tests.lua", slow = true }
-		local keepA = { ["a-tests.lua"] = true }
-		local function check(expected, test, fullFiles, slowRun, what)
-			local actual = api.isSmallSample(test, fullFiles, slowRun)
-			assert(actual == expected, what .. ": expected small sample " .. tostring(expected))
-		end
-		check(false, tagged, nil, false, "a full-size run")
-		check(true, tagged, {}, false, "a small-sample run")
-		check(false, tagged, keepA, false, "its file kept full")
-		check(false, untagged, {}, false, "untagged")
-		check(true, slow, nil, false, "slow in a full-size run")
-		check(true, slow, keepA, false, "slow with its file kept full")
-		check(false, slow, {}, true, "slow in a slow small-sample run")
-		check(true, tagged, {}, true, "not slow in a slow small-sample run")
-		assert(not pcall(api.smallSample, 1), "smallSample with an argument")
-	end,
-})
+-- Lists the names of the tests that selectors select from testList, then
+-- the selectors that select none, as "a b | c".
+local function selection(selectors, testList, statistical)
+	local selected, unmatched = api.selectTests(selectors, testList, statistical)
+	local result = {}
+	for _, test in ipairs(selected) do
+		result[#result + 1] = test.name
+	end
+	return table.concat(result, " ") .. " | " .. table.concat(unmatched, " ")
+end
 
 -- The selectors of the `run` procedure: a name, a mod, a basename, MOD#STEM.
 api.registerTest({
@@ -436,16 +421,8 @@ api.registerTest({
 		local b = { name = "b", mod = "Beta", file = "b-tests.lua" }
 		local untagged = { name = "untagged" }
 		local testList = { a, b, untagged }
-		local function names(selectors)
-			local selected, unmatched = api.selectTests(selectors, testList)
-			local result = {}
-			for _, test in ipairs(selected) do
-				result[#result + 1] = test.name
-			end
-			return table.concat(result, " ") .. " | " .. table.concat(unmatched, " ")
-		end
 		local function check(selectors, expected)
-			local actual = names(selectors)
+			local actual = selection(selectors, testList)
 			assert(actual == expected, table.concat(selectors, ",") .. " selected " .. actual)
 		end
 		check({}, "a b untagged | ")
@@ -458,6 +435,33 @@ api.registerTest({
 		check({ "nobody" }, " | nobody")
 		-- An untagged test alone does not satisfy a file selector.
 		check({ "c-tests.lua" }, "untagged | c-tests.lua")
+	end,
+})
+
+-- A statistical test plays only in a run that asks for statistical tests,
+-- or that names it; a file or mod selector that selects only statistical
+-- tests still matches.
+api.registerTest({
+	name = "statisticalSelection",
+	onLoad = function()
+		local plain = { name = "plain", mod = "Alpha", file = "a-tests.lua" }
+		local odds = { name = "odds", mod = "Alpha", file = "a-tests.lua", statistical = true }
+		local lone = { name = "lone", mod = "Beta", file = "b-tests.lua", statistical = true }
+		local testList = { plain, odds, lone }
+		local function check(selectors, statistical, expected)
+			local actual = selection(selectors, testList, statistical)
+			local what = table.concat(selectors, ",") .. (statistical and " with statistical" or "")
+			assert(actual == expected, what .. " selected " .. actual)
+		end
+		check({}, false, "plain | ")
+		check({}, true, "plain odds lone | ")
+		check({ "a-tests.lua" }, false, "plain | ")
+		check({ "a-tests.lua" }, true, "plain odds | ")
+		check({ "odds" }, false, "odds | ")
+		check({ "Alpha" }, false, "plain | ")
+		check({ "b-tests.lua" }, false, " | ")
+		check({ "Beta" }, false, " | ")
+		check({ "Beta#b-tests" }, true, "lone | ")
 	end,
 })
 

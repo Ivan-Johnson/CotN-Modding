@@ -78,15 +78,15 @@ expectUsageError "unknown option --bogus" --bogus
 # like a pass.
 expectUsageError "unexpected arguments: scratchB scratchC" scratchA scratchB scratchC
 expectUsageError "unexpected arguments: b.lua" --files a.lua b.lua
-expectUsageError "unexpected arguments: b.lua" --small-samples a.lua b.lua
+expectUsageError "unknown option --small-samples" --small-samples
 expectUsageError "--files needs a comma-separated list" --files
 expectUsageError "--repeat needs a count from 1 to 9999" --repeat
 expectUsageError "--repeat needs a count from 1 to 9999" --repeat 0 --files a.lua
 # A count bash would wrap to 0 must not run nothing and pass.
 expectUsageError "--repeat needs a count from 1 to 9999" --repeat 18446744073709551616
 expectUsageError "unexpected arguments: b.lua" --repeat 2 --files a.lua b.lua
-# --slow comes after --repeat, before the selection.
-expectUsageError "unexpected arguments: --slow" --files a.lua --slow
+# --statistical comes after --repeat, before the selection.
+expectUsageError "unexpected arguments: --statistical" --files a.lua --statistical
 
 # A game whose log goes silent fails the run, and the restart instruction
 # reaches the user.
@@ -229,7 +229,7 @@ if ((status != 0)) || [ ! -d "$modsDir/DevBundle/ClaimTests" ] || [ -e "$modsDir
 	exit 1
 fi
 
-if [[ $(lastRun) != *'"params":{"select":["weapons.lua"],"expect":["weapons.lua"],"smallSamplesExcept":null,"slow":false}'* ]]; then
+if [[ $(lastRun) != *'"params":{"select":["weapons.lua"],"expect":["weapons.lua"],"statistical":false}'* ]]; then
 	echo "FAIL: the claim pass did not select the claim test file:" "$(lastRun)" >&2
 	exit 1
 fi
@@ -283,15 +283,15 @@ if ((status != 0)) || [ "$(tail -n 1 <<<"$stdout")" != "itj-impure-tests: all te
 	exit 1
 fi
 
-# --slow, after --repeat, tells each pass to give slow tests their full sample.
+# --statistical, after --repeat, tells each pass to run statistical tests too.
 runs=$(runCount)
 fakePasses "$runs" PASS &
 growerPid=$!
 status=0
-stdout=$(itj-impure-tests --repeat 1 --slow --files weapons.lua 2>&1) || status=$?
+stdout=$(itj-impure-tests --repeat 1 --statistical --files weapons.lua 2>&1) || status=$?
 wait "$growerPid"
-if ((status != 0)) || [[ $(lastRun) != *'"select":["weapons.lua"]'*'"slow":true}'* ]]; then
-	echo "FAIL: --slow did not reach the pass (status $status):" "$(lastRun)" >&2
+if ((status != 0)) || [[ $(lastRun) != *'"select":["weapons.lua"]'*'"statistical":true}'* ]]; then
+	echo "FAIL: --statistical did not reach the pass (status $status):" "$(lastRun)" >&2
 	echo "$stdout" >&2
 	exit 1
 fi
@@ -381,30 +381,30 @@ if [[ $(lastRun) != *'"select":["other-tests.lua"],"expect":["tests.lua","other-
 	exit 1
 fi
 
-# A small-sample run runs both passes, each told which files keep their full
-# sample.
+# A whole run with --statistical runs both passes, each told to run
+# statistical tests too.
 runs=$(runCount)
 fakePasses "$runs" PASS PASS &
 growerPid=$!
 status=0
-stdout=$(itj-impure-tests --small-samples weapons.lua 2>&1) || status=$?
+stdout=$(itj-impure-tests --statistical 2>&1) || status=$?
 wait "$growerPid"
 
 if ((status != 0)) || ! grep -qF "all tests pass: 2 PASS" <<<"$stdout"; then
-	echo "FAIL: a small-sample run did not pass both passes (status $status); output was:" >&2
+	echo "FAIL: a statistical run did not pass both passes (status $status); output was:" >&2
 	echo "$stdout" >&2
 	exit 1
 fi
 
 for pass in 1 2; do
-	if ! grep -qF '"smallSamplesExcept":["weapons.lua"]' "$scratch/pass-$pass-call.json"; then
-		echo "FAIL: pass $pass was not told which files keep their full sample:" >&2
+	if ! grep -qF '"statistical":true' "$scratch/pass-$pass-call.json"; then
+		echo "FAIL: pass $pass was not told to run statistical tests:" >&2
 		cat "$scratch/pass-$pass-call.json" >&2
 		exit 1
 	fi
 done
 if ! grep -qF '"select":[]' "$scratch/pass-1-call.json" || ! grep -qF '"select":["weapons.lua"]' "$scratch/pass-2-call.json"; then
-	echo "FAIL: a small-sample run did not select every test of each pass" >&2
+	echo "FAIL: a statistical run did not select every test of each pass" >&2
 	cat "$scratch/pass-1-call.json" "$scratch/pass-2-call.json" >&2
 	exit 1
 fi

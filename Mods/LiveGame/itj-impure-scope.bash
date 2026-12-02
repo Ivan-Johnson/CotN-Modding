@@ -1,22 +1,23 @@
 # Reads the repo paths a change touches, one per line on stdin, and prints
 # `none` if no live test (`itj-impure-tests`) can be affected by them, `all`
-# if every test must run, `args: --small-samples [FILE,...]` if every test
-# must run but survey tests may take their small sample, or else the test
-# files to run, one basename per line (e.g. `weapons.lua`), which
-# `itj-impure-tests --files` runs alone. Called by `build-release` (DevTools)
-# from the git hooks, which runs `itj-impure-tests` with the words after
-# `args:`. The rules are
+# if every test must run, or else the test files to run, one basename per
+# line (e.g. `weapons.lua`), which `itj-impure-tests --files` runs alone.
+# Called by `build-release` (DevTools) from the git hooks. The rules are
 # Docs/Adr/0008-claim-tests-run-only-when-their-page-changes.md:
 #
 # * A claim test file runs when it or its page changes.
 # * A code-test mod's tests (its `tests.lua` and `*-tests.lua`) run when
 #   anything in that mod changes.
-# * A harness path runs everything, with survey tests taking their small
-#   sample, except those in the test files the other rules select.
-# * Any path no rule names runs everything at full size (slow tests aside,
-#   which only --slow plays in full), so a new kind of
-#   file fails safe. So does empty input, which `build-release` never
-#   sends: when no path changed, it skips the live tests itself.
+# * A harness path runs everything.
+# * Any path no rule names runs everything, so a new kind of file fails
+#   safe. So does empty input, which `build-release` never sends: when no
+#   path changed, it skips the live tests itself.
+#
+# None of these runs a statistical test
+# (Docs/Adr/0017-statistical-tests-run-only-when-asked-for.md): when a test
+# file the first two rules select has one, a warning on stderr names the
+# command that runs them. It finds them by the text `statistical = true`, as
+# a registerTest field is written; one set any other way gets no warning.
 #
 # Usage: itj-impure-scope [REPO_ROOT] <paths
 #        itj-impure-scope --harness-paths
@@ -95,20 +96,27 @@ isHarmless() {
 }
 
 # Each code-test mod's test files, as they exist in the tree and as
-# itj-impure-tests.bash also finds them: space-separated, keyed by mod.
+# itj-impure-tests.bash also finds them: space-separated, keyed by mod. Each
+# test file's path, keyed by its basename.
 declare -A codeTestFiles=()
+declare -A testFilePaths=()
 shopt -s nullglob
 for path in "$root"/Mods/*/tests.lua "$root"/Mods/*/*-tests.lua; do
 	mod=${path%/*}
 	mod=${mod##*/}
 	if [[ $mod != ClaimTests ]]; then
 		codeTestFiles[$mod]+="${path##*/} "
+		testFilePaths[${path##*/}]=$path
 	fi
+done
+for path in "$root"/Mods/ClaimTests/*.lua; do
+	testFilePaths[${path##*/}]=$path
 done
 shopt -u nullglob
 
 seen=0
 harness=0
+unknown=0
 testFiles=()
 while IFS= read -r path; do
 	if [[ -z $path ]]; then
@@ -139,19 +147,31 @@ while IFS= read -r path; do
 		read -ra files <<<"${codeTestFiles[$mod]}"
 		testFiles+=("${files[@]}")
 	elif ! isHarmless "$path"; then
-		echo all
-		exit 0
+		unknown=1
 	fi
 done
 
-if ((seen == 0)); then
+# The selected files with a statistical test, registered with
+# `statistical = true`.
+statisticalFiles=()
+if ((${#testFiles[@]} > 0)); then
+	mapfile -t testFiles < <(printf '%s\n' "${testFiles[@]}" | sort -u)
+fi
+for file in "${testFiles[@]}"; do
+	if grep -qE '(^|[^[:alnum:]_])statistical = true' "${testFilePaths[$file]}"; then
+		statisticalFiles+=("$file")
+	fi
+done
+if ((${#statisticalFiles[@]} > 0)); then
+	statisticalList=$(paste -sd, - < <(printf '%s\n' "${statisticalFiles[@]}"))
+	echo "itj-impure-scope: warning: these files' statistical tests do not run; run them with:" \
+		"nix run .#itj-impure-tests -- --statistical --files $statisticalList" >&2
+fi
+
+if ((seen == 0 || harness || unknown)); then
 	echo all
-elif ((harness)); then
-	# The files the other rules selected keep their survey tests' full sample.
-	full=$(printf '%s\n' "${testFiles[@]}" | sort -u | paste -sd, -)
-	echo "args: --small-samples${full:+ $full}"
 elif ((${#testFiles[@]} == 0)); then
 	echo none
 else
-	printf '%s\n' "${testFiles[@]}" | sort -u
+	printf '%s\n' "${testFiles[@]}"
 fi
