@@ -2,7 +2,7 @@
         description = "Crypt of the NecroDancer Synchrony modding: API docs and mods";
 
         inputs = {
-                nixpkgs.url = "nixpkgs/nixos-26.05";
+                nixpkgs.url = "nixpkgs/nixos-26.11";
 
                 dev-tools = {
                         url = "git+https://github.com/Ivan-Johnson/DevTools.git?ref=refs/heads/mainline";
