@@ -106,6 +106,13 @@
                                 '';
                         };
 
+                        # What `nix fmt`, and thus `build-format`, runs.
+                        formatter.${system} = dev-tools.formatter.${system};
+
+                        # `checks.package` builds every package, so
+                        # `build-release` skips its own `nix build`.
+                        lib.itjBuildRelease.checksCoverBuild = true;
+
                         packages.${system} = disjointUnion [
                                 # The default is to build a linkfarm of all modules
                                 { default = pkgs.linkFarm "cotn-modding" merged.packages; }
@@ -116,7 +123,10 @@
 
                         checks.${system} = disjointUnion [
                                 merged.checks
-                                { single-nixpkgs = singleNixpkgs; }
+                                {
+                                        single-nixpkgs = singleNixpkgs;
+                                        package = self.packages.${system}.default;
+                                }
                         ];
 
                         apps.${system} = merged.apps;
