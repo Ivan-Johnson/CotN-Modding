@@ -25,3 +25,5 @@ project.
 
 * Until Ivan decides whether the instances share one Steam account, nothing
   runs two instances on one account at the same time.
+  `Docs/steam-multiple-instances.md` lays out what Steam's terms say on
+  either choice.
