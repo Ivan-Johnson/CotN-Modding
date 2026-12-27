@@ -456,13 +456,18 @@ in
                         export COTN_LOCAL_MODS_DIR="$COTN_COMPATDATA/pfx/drive_c/users/steamuser/AppData/Local/NecroDancer/mods/"
 
                         export COTN_LOG="${cotnLogPath}"
+
                         # Evidence for when the game stops loading the installed mods;
                         # see live-game-run.bash.
                         export ITJ_BUNDLE_STAMP_ALL=1
-                        # The whole Proton prefix is read-only (e.g. for replays); the
-                        # mods dir is bound read-write on top of it.
-                        export EXTRA_RO_BINDS="''${EXTRA_RO_BINDS:+''$EXTRA_RO_BINDS:}$COTN_LOG:$COTN_COMPATDATA"
-                        export EXTRA_RW_BINDS="''${EXTRA_RW_BINDS:+''$EXTRA_RW_BINDS:}$COTN_LOCAL_MODS_DIR"
+
+                        # run-containerized mounts these in order, parents before
+                        # children. The whole Steam dir is copy-on-write, so a sandbox
+                        # can run its own CotN with the host's cached Steam login without changing
+                        # it. Over it, the log and the whole Proton prefix are read-only
+                        # (e.g. for replays), and the mods dir is read-write, so installs
+                        # reach the host's game.
+                        export ITJ_SANDBOX_BINDS="''${ITJ_SANDBOX_BINDS:+''$ITJ_SANDBOX_BINDS:}cow=$HOME/.local/share/Steam:ro=$COTN_LOG:ro=$COTN_COMPATDATA:rw=$COTN_LOCAL_MODS_DIR"
                 '';
         };
 }
