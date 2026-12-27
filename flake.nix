@@ -106,9 +106,6 @@
                                 '';
                         };
 
-                        # What `nix fmt`, and thus `build-format`, runs.
-                        formatter.${system} = dev-tools.formatter.${system};
-
                         # `checks.package` builds every package, so
                         # `build-release` skips its own `nix build`.
                         lib.itjBuildRelease.checksCoverBuild = true;
