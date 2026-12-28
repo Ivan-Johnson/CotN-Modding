@@ -1,8 +1,9 @@
 # The Mods context's flake outputs: the mod zips, the offline checks (lint,
 # layout, and each test-*.lua / test-*.bash), the live-game-run,
-# itj-impure-tests, itj-impure-scope and lua-check apps, and the dev shell, whose
-# shellHook locates the game's log and mods directory. `liveGame` is the part
-# GameData reuses to run a mod in the live game.
+# itj-impure-tests, itj-impure-scope and lua-check apps, the dev shell, whose
+# shellHook locates the game's log and mods directory, and the sandbox binds
+# that reach them. `liveGame` is the part GameData reuses to run a mod in the
+# live game.
 {
         pkgs,
         # The game data (`GameData/`) and the raw official docs, which the
@@ -244,6 +245,12 @@ let
                 text = builtins.readFile ./LiveGame/install-mods.bash;
         };
 
+        # Steam's game state, relative to $HOME. The prefix path is platform specific,
+        # e.g. the native Steam runtime vs Proton.
+        steamDir = ".local/share/Steam";
+        cotnCompatdata = "${steamDir}/steamapps/compatdata/247080";
+        cotnLocalModsDir = "${cotnCompatdata}/pfx/drive_c/users/steamuser/AppData/Local/NecroDancer/mods/";
+
         # Only correct while CotN runs natively on this machine, under this
         # user, via this specific Proton prefix (id 247080).
         cotnLogPath = "/home/i/.local/share/Steam/steamapps/common/Crypt of the NecroDancer/NecroDancer64/NecroDancer.log";
@@ -432,6 +439,31 @@ in
                 };
         };
 
+        # run-containerized mounts these in order, parents before children, reading
+        # them from the flake's upstream commit on the host. The whole Steam dir is
+        # copy-on-write, so a sandbox can run its own CotN with the host's cached
+        # Steam login without changing it. Over it, the log and the whole Proton
+        # prefix are read-only (e.g. for replays), and the mods dir is read-write, so
+        # installs reach the host's game.
+        sandboxBinds = [
+                {
+                        kind = "cow";
+                        path = "~/${steamDir}";
+                }
+                {
+                        kind = "ro";
+                        path = cotnLogPath;
+                }
+                {
+                        kind = "ro";
+                        path = "~/${cotnCompatdata}";
+                }
+                {
+                        kind = "rw";
+                        path = "~/${cotnLocalModsDir}";
+                }
+        ];
+
         devShell = pkgs.mkShell {
                 buildInputs = [
                         impureTests
@@ -450,10 +482,8 @@ in
                         pkgs.luajit
                 ];
                 shellHook = ''
-                        # This path is platform specific. e.g. if you're running the native steam runtime vs proton
-                        # todo: commonize?
-                        export COTN_COMPATDATA="$HOME/.local/share/Steam/steamapps/compatdata/247080"
-                        export COTN_LOCAL_MODS_DIR="$COTN_COMPATDATA/pfx/drive_c/users/steamuser/AppData/Local/NecroDancer/mods/"
+                        export COTN_COMPATDATA="$HOME/${cotnCompatdata}"
+                        export COTN_LOCAL_MODS_DIR="$HOME/${cotnLocalModsDir}"
 
                         export COTN_LOG="${cotnLogPath}"
 
@@ -461,13 +491,6 @@ in
                         # see live-game-run.bash.
                         export ITJ_BUNDLE_STAMP_ALL=1
 
-                        # run-containerized mounts these in order, parents before
-                        # children. The whole Steam dir is copy-on-write, so a sandbox
-                        # can run its own CotN with the host's cached Steam login without changing
-                        # it. Over it, the log and the whole Proton prefix are read-only
-                        # (e.g. for replays), and the mods dir is read-write, so installs
-                        # reach the host's game.
-                        export ITJ_SANDBOX_BINDS="''${ITJ_SANDBOX_BINDS:+''$ITJ_SANDBOX_BINDS:}cow=$HOME/.local/share/Steam:ro=$COTN_LOG:ro=$COTN_COMPATDATA:rw=$COTN_LOCAL_MODS_DIR"
                 '';
         };
 }
