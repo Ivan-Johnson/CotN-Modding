@@ -34,27 +34,6 @@
         "url": "ssh://git@github.com/Ivan-Johnson/CotN-docs.git"
       }
     },
-    "dev-tools": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797550676,
-        "narHash": "sha256-CIE/XNup2ZL550prJIp9ftlmdHbANGo7Mf6B4y8W+p8=",
-        "ref": "refs/heads/mainline",
-        "rev": "50c718badbffcdaa69d71eac7c24fd253034a15a",
-        "revCount": 2871,
-        "type": "git",
-        "url": "https://github.com/Ivan-Johnson/DevTools.git"
-      },
-      "original": {
-        "ref": "refs/heads/mainline",
-        "type": "git",
-        "url": "https://github.com/Ivan-Johnson/DevTools.git"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1798352418,
@@ -73,7 +52,6 @@
       "inputs": {
         "cotn-docs-game-data": "cotn-docs-game-data",
         "cotn-docs-official": "cotn-docs-official",
-        "dev-tools": "dev-tools",
         "nixpkgs": "nixpkgs"
       }
     }

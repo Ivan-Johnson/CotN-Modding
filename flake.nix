@@ -4,11 +4,6 @@
         inputs = {
                 nixpkgs.url = "nixpkgs/nixos-26.11";
 
-                dev-tools = {
-                        url = "git+https://github.com/Ivan-Johnson/DevTools.git?ref=refs/heads/mainline";
-                        inputs.nixpkgs.follows = "nixpkgs";
-                };
-
                 cotn-docs-official = {
                         url = "git+ssh://git@github.com/Ivan-Johnson/CotN-docs.git?ref=mainline";
                         flake = false;
@@ -24,7 +19,6 @@
                 {
                         self,
                         nixpkgs,
-                        dev-tools,
                         cotn-docs-official,
                         cotn-docs-game-data,
                 }:
@@ -61,7 +55,7 @@
 
                         disjointUnion = pkgs.lib.foldl' pkgs.lib.attrsets.unionOfDisjoint { };
 
-                        # Every flake input `follows` this flake's nixpkgs, so pin
+                        # Every flake input with a nixpkgs `follows` this one, so pin
                         # bumps go through flake.lock rather than per-input nixpkgs
                         # versions. A lock node is a nixpkgs if its name starts with
                         # `nixpkgs` (Nix names a second one `nixpkgs_2`) or it points
@@ -99,12 +93,7 @@
                         };
                 in
                 {
-                        devShells.${system}.default = pkgs.mkShell {
-                                inputsFrom = [ dev-tools.devShells.${system}.default ] ++ merged.devShellList;
-                                shellHook = ''
-                                        export ITJ_GIT_PREPUSH_ENABLE_NIX_CHECKS=
-                                '';
-                        };
+                        devShells.${system}.default = pkgs.mkShell { inputsFrom = merged.devShellList; };
 
                         # `checks.package` builds every package, so
                         # `build-release` skips its own `nix build`.
