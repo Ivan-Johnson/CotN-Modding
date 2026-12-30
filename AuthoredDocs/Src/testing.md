@@ -187,6 +187,12 @@ ticks.
   left idle on zone 2's first level dies about 20 s of music in at tempo 8,
   which is 2.5 s of wall time and fewer ticks on a loaded machine; a test that waits for beats there keeps the
   player alive.
+* **The beatmap holds the whole song** from the tick the level's song
+  starts, so a test that needs beat times reads them rather than waiting
+  for them: `Beatmap.getPrimary():getBeatCount()` beats, the i-th at
+  `getBeatAt(i)` seconds of music, called without `self`. Its beats are
+  the player's, so Bolt's come twice as often as the song's
+  (`Music.getBeatmap()`). `Mods/ClaimTests/tempo.lua` reads it.
 
 ## No-beat mode
 

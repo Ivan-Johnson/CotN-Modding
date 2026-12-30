@@ -133,7 +133,9 @@ Entity-level counters such as beat delay and beat counter are measured in beats.
 
 **Beatmap**:
 Per-client timing data for the current song, from which a client decides
-whether an input landed on a beat. It is local and never synchronized.
+whether an input landed on a beat: the music time of each of the player's
+beats, which for Bolt come twice as often as the song's. It is local and
+never synchronized.
 
 **Determinism**:
 The requirement that gameplay produces identical results from identical inputs

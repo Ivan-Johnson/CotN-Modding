@@ -2,48 +2,34 @@ local Beatmap = require "necro.audio.Beatmap"
 local CurrentLevel = require "necro.game.level.CurrentLevel"
 local ExtraMode = require "necro.game.data.modifier.ExtraMode"
 local GameSession = require "necro.client.GameSession"
-local Music = require "necro.audio.Music"
 
 local testsApi = require "TestFramework.api"
 
--- Each test reads the beat's length in seconds of music from the beatmap and
--- checks the tempo in beats per minute. Music time is the song's position,
--- so a beat lasts as many seconds of it at any test tempo.
+-- Each test reads the player's beatmap, the music time of each of its beats,
+-- and checks the tempo in beats per minute. Music time is the song's position,
+-- so a beat lasts as many seconds of it at any test tempo. The beatmap holds
+-- every beat of the song from the tick the level's song starts, so a test
+-- reads it at once, with no wait that load could stretch past the player's
+-- death, which empties it (testing.md, "Clocks").
 
--- Beats the tempo is averaged over: one beat measured alone can come out a
--- few percent off.
-local BEATS = 8
-
--- Calls done(bpm) with the tempo of the given level. It waits 1000 ticks after
--- the level loads, for the new song to start and the old one's beats to clear.
+-- Calls done(bpm) with the tempo of the given level, averaged over the whole
+-- song: its first beats can come out a few percent off.
 local function measure(level, done)
 	local waited = 0
-	local function wait(fn)
-		local message = string.format("level %d's tempo still unmeasured after %d ticks, on level %d at music time %.2f",
-			level, waited, CurrentLevel.getNumber(), Music.getMusicTime())
-		assert(waited < 10000, message)
-		waited = waited + 10
-		testsApi.afterTicks(10, fn)
-	end
 	local function poll()
-		if CurrentLevel.getNumber() ~= level then
-			wait(poll)
+		-- The level, the song and the beatmap change on the same tick; the
+		-- beatmap is empty until the song starts.
+		local beatmap = Beatmap.getPrimary()
+		local count = beatmap:getBeatCount()
+		if CurrentLevel.getNumber() ~= level or count < 2 then
+			local message = string.format("level %d's song still not playing after %d ticks, on level %d", level, waited,
+				CurrentLevel.getNumber())
+			assert(waited < 10000, message)
+			waited = waited + 1
+			testsApi.afterTicks(1, poll)
 			return
 		end
-		testsApi.afterTicks(1000, function()
-			local index = Beatmap.getPrimary():getCurrentBeat()
-			local time = Beatmap.getPrimary():getNextBeatTime()
-			local function await()
-				local beats = Beatmap.getPrimary():getCurrentBeat() - index
-				assert(beats >= 0, "the song restarted")
-				if beats < BEATS then
-					wait(await)
-					return
-				end
-				done(60 * beats / (Beatmap.getPrimary():getNextBeatTime() - time))
-			end
-			await()
-		end)
+		done(60 * (count - 1) / (beatmap.getBeatAt(count) - beatmap.getBeatAt(1)))
 	end
 	poll()
 end

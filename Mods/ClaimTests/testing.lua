@@ -164,3 +164,32 @@ testsApi.registerTest({
 		end)
 	end,
 })
+
+-- From the tick the level's song starts, the beatmap holds every beat of it,
+-- the player's beats: Bolt's come twice as often as the song's.
+testsApi.registerTest({
+	name = "testingBeatmapHoldsTheWholeSong",
+	character = "Bolt",
+	levelGen = { type = "natural", seed = 20240101, mode = "SingleZone" },
+	async = true,
+	onLoad = function(_, finish)
+		local function poll()
+			local beatmap = Beatmap.getPrimary()
+			local count = beatmap:getBeatCount()
+			if count == 0 then
+				testsApi.afterTicks(1, poll)
+				return
+			end
+			local song = Music.getBeatmap()
+			local message = string.format("%d beats, the song %d", count, #song)
+			assert(count == 2 * #song, message)
+			-- getBeatAt is called without self.
+			message = string.format("beat 3 at %.3f, the song's beat 2 at %.3f", beatmap.getBeatAt(3), song[2])
+			assert(beatmap.getBeatAt(3) == song[2], message)
+			message = string.format("last beat at %.3f, the song's at %.3f", beatmap.getBeatAt(count), song[#song])
+			assert(beatmap.getBeatAt(count) >= song[#song], message)
+			finish()
+		end
+		poll()
+	end,
+})
