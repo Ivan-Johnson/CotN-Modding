@@ -113,6 +113,14 @@ own that the framework starts (Docs/Adr/0012). A test is a table:
     them only when a shared helper module registers the test for another
     file (a helper can pass the three values api.callerFile() returns).
     A test with no file matches every file selector (see selects)
+  stallSeconds (number?)  - the longest a tick of an async test may take, in
+    seconds of the song's raw time (Music.getRawTime), which keeps to the
+    wall clock; default DEFAULT_STALL_SECONDS. Copies pytest-rerunfailures'
+    @pytest.mark.flaky(reruns=2, condition=...), its reruns logged as
+    RERUN lines as that plugin reports them, but the condition is the
+    framework's own: a failure after a tick stall (Mods/GLOSSARY.md), a
+    tick longer than this outside a level load (Docs/Adr/0018). A timeout,
+    which ticks count, and an expectFail test are not rerun
   timeoutTicks (integer?) - overrides TEST_TIMEOUT_TICKS, the ticks the test
     may take from its "Running" line, level load included, before it fails
     with "timed out" and the next test runs
@@ -168,6 +176,15 @@ local running = false
 local suiteCall = nil
 local currentTest = nil
 local suiteStartedAt = nil
+-- The longest tick a test may take unless it sets stallSeconds: over twice
+-- the longest an idle machine takes outside a level load, about 45 ms.
+local DEFAULT_STALL_SECONDS = 0.1
+-- The failure of a test that took over its timeoutTicks.
+local TIMED_OUT = "timed out"
+-- How many times in all a test that fails after a tick stall plays.
+local STALL_ATTEMPTS = 3
+-- How many times each test of the running suite has played after a tick stall.
+local stallAttempts = {}
 
 -- The basename of the file whose code called the function that calls this
 -- (registerTest, or a helper that registers tests for its caller, like
@@ -558,6 +575,23 @@ local function finishTest(test, err)
 		return
 	end
 	test.finished = true
+	local limit = test.stallSeconds or DEFAULT_STALL_SECONDS
+	local stall = test.longestTick or 0
+	if err ~= nil and err ~= TIMED_OUT and stall > limit and not test.expectFail then
+		local attempt = (stallAttempts[test.name] or 1) + 1
+		local why = string.format("a tick took %.0f ms, over the test's %.0f ms", stall * 1000, limit * 1000)
+		if attempt <= STALL_ATTEMPTS then
+			stallAttempts[test.name] = attempt
+			log("RERUN", test.name, string.format(
+				"%s; playing it again (attempt %d of %d) after: %s",
+				why, attempt, STALL_ATTEMPTS, tostring(err)
+			))
+			table.insert(queue, 1, test)
+			runNextTest()
+			return
+		end
+		err = string.format("%s (after %d attempts; in the last, %s)", tostring(err), STALL_ATTEMPTS, why)
+	end
 	report(test, err)
 	runNextTest()
 end
@@ -612,6 +646,30 @@ local function afterTicks(n, fn)
 	timers[#timers + 1] = { ticks = n, fn = fn, test = currentTest }
 end
 
+-- Records in test.longestTick the most raw time any one tick of the running
+-- test took once its onLoad ran. Ticks during a level load and the first
+-- after it are left out. A new song restarts raw time, which then steps
+-- back: that tick's negative time never becomes the longest.
+local function trackLongestTick(test)
+	if not test or not test.loaded then
+		return
+	end
+	local raw = Music.getRawTime()
+	local level = CurrentLevel.getNumber()
+	if CurrentLevel.isLoading() then
+		test.lastRaw = nil
+		return
+	end
+	if test.lastRaw and test.lastLevel == level then
+		local took = raw - test.lastRaw
+		if took > (test.longestTick or 0) then
+			test.longestTick = took
+		end
+	end
+	test.lastRaw = raw
+	test.lastLevel = level
+end
+
 event.tick.add("TestFrameworkTimers", { order = "invokeLater" }, function()
 	tickCount = tickCount + 1
 	updateBeatGrid()
@@ -620,12 +678,13 @@ event.tick.add("TestFrameworkTimers", { order = "invokeLater" }, function()
 		TestFramework_startGameSession()
 	end
 	local test = currentTest
+	trackLongestTick(test)
 	if test and test.runStart == "refused" then
 		finishTest(test, "the game refused to start this test's run")
 	end
 	if test and tickCount - test.startedAt >= (test.timeoutTicks or TEST_TIMEOUT_TICKS) then
 		-- Does nothing for a test that already finished.
-		finishTest(test, "timed out")
+		finishTest(test, TIMED_OUT)
 	end
 	local due = {}
 	local waiting = {}
@@ -852,6 +911,7 @@ local function startLevel(run)
 end
 
 local function startTest(test)
+	test.loaded = true
 	runTest(test)
 	if not test.async then
 		runNextTest()
@@ -1025,6 +1085,7 @@ local function runSuite(selectors, statistical)
 	end
 	local selected, unmatched = selectTests(selectors, installed, statistical)
 	queue = selected
+	stallAttempts = {}
 	for _, selector in ipairs(unmatched) do
 		failureCount = failureCount + 1
 		log("FAIL", selector, "no registered test matches this selector")

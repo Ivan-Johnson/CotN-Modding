@@ -44,6 +44,24 @@ api.registerTest({
 	onLoad = function() end,
 })
 
+-- A test that fails after a tick longer than its stallSeconds plays again.
+-- With a limit of 0 every tick is a tick stall, so the first attempt fails and
+-- the second passes. The count goes on across suites, so each suite plays two,
+-- unless a suite stopped between them: then the next passes without a rerun.
+local stallRetryAttempts = 0
+api.registerTest({
+	name = "frameworkStallRetryPlaysAgain",
+	async = true,
+	stallSeconds = 0,
+	onLoad = function(_, finish)
+		stallRetryAttempts = stallRetryAttempts + 1
+		local first = stallRetryAttempts % 2 == 1
+		api.afterTicks(5, function()
+			finish(first and "the first attempt fails" or nil)
+		end)
+	end,
+})
+
 -- Exercises observe(): the entrypoint's output must show this value next to
 -- the PASS line. Also the quickest named test to run alone. The empty level
 -- comes from a fixed run seed too.

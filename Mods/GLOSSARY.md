@@ -137,6 +137,13 @@ whether an input landed on a beat: the music time of each of the player's
 beats, which for Bolt come twice as often as the song's. It is local and
 never synchronized.
 
+**Tick stall**:
+A tick that takes longer than a test allows (its `stallSeconds`), timed in
+the song's raw time, which keeps to the wall clock. A loaded machine causes
+them; an async test that fails after one plays again.
+_Avoid_: Stall alone, which also names a reload stall: the game no longer
+noticing changes to the bundle (`Docs/reload-stalls.md`)
+
 **Determinism**:
 The requirement that gameplay produces identical results from identical inputs
 on every client.

@@ -1,8 +1,9 @@
 --[[
 Offline test for the suite verdicts of TestFramework/api.lua that a self-test
 cannot show without failing the live suite: an XPASS, an expected failure
-that does not match its pattern, a selector that selects nothing, and an
-expected file that never registers. It loads the real api.lua beside stubs of
+that does not match its pattern, a selector that selects nothing, an
+expected file that never registers, and a test that fails after every
+retry a stall earns it. It loads the real api.lua beside stubs of
 the game modules it requires, plays the game's part by calling its event
 handlers, and reads the lines it prints and the replies of its `run`
 procedure. Run from Mods/: luajit LiveGame/test-test-framework-api.lua
@@ -19,6 +20,9 @@ end
 
 -- The test-harness channel's spec, which api.lua passes to Ipc.rpc.
 local harness
+-- The song's raw time, which runSuite advances by rawStep each tick.
+local rawTime = 0
+local rawStep = 0.001
 local stubs = {
 	["necro.client.GameSession"] = stub({
 		Mode = { AllZones = 1, SingleZone = 2 },
@@ -67,11 +71,15 @@ for _, name in ipairs({
 	"necro.client.Input",
 	"necro.cycles.Turn",
 	"necro.audio.Beatmap",
-	"necro.audio.Music",
 	"necro.audio.TimeScale",
 }) do
 	stubs[name] = stub()
 end
+stubs["necro.audio.Music"] = stub({
+	getRawTime = function()
+		return rawTime
+	end,
+})
 for name, module in pairs(stubs) do
 	package.preload[name] = function()
 		return module
@@ -125,6 +133,7 @@ local function runSuite(params, maxTicks)
 		if reply then
 			break
 		end
+		rawTime = rawTime + rawStep
 		handlers.tick.TestFrameworkTimers()
 		handlers.levelLoad.TestFrameworkRunOnLoad()
 	end
@@ -200,6 +209,52 @@ check(
 	"no FAIL line for the missing file:\n" .. output
 )
 check(not output:find("Running", 1, true), "a test ran though an expected file never registered:\n" .. output)
+
+-- An async test that fails after a tick longer than its stallSeconds plays
+-- again, up to three times in all, and then fails with the stall named. One
+-- that fails after no such tick plays once.
+register({
+	name = "failsAfterStalls",
+	async = true,
+	stallSeconds = 0.05,
+	onLoad = function(_, finish)
+		api.afterTicks(3, function()
+			finish("the measurement was too coarse")
+		end)
+	end,
+})
+rawStep = 0.1
+reply, output = runSuite({ select = { "failsAfterStalls" } })
+check(reply and reply.failures == 1, "a test that failed after every stall did not fail the suite once")
+local _, stallLines = output:gsub("%[TestFramework%] RERUN failsAfterStalls: a tick took 100 ms, over the test's 50 ms", "")
+check(stallLines == 2, "expected 2 RERUN lines, got " .. stallLines .. ":\n" .. output)
+check(
+	output:find(
+		"[TestFramework] FAIL failsAfterStalls: the measurement was too coarse (after 3 attempts; in the last, a tick took 100 ms, over the test's 50 ms)",
+		1,
+		true
+	),
+	"no FAIL line naming the stall:\n" .. output
+)
+rawStep = 0.001
+reply, output = runSuite({ select = { "failsAfterStalls" } })
+check(reply and reply.failures == 1, "a test that failed without a stall did not fail the suite")
+check(not output:find("RERUN", 1, true), "a test that failed without a stall played again:\n" .. output)
+
+-- A test that times out after a tick stall fails at once: ticks count its
+-- timeout, which a slow tick does not bring closer.
+register({
+	name = "timesOutAfterStalls",
+	async = true,
+	stallSeconds = 0.05,
+	timeoutTicks = 5,
+	onLoad = function() end,
+})
+rawStep = 0.1
+reply, output = runSuite({ select = { "timesOutAfterStalls" } })
+rawStep = 0.001
+check(reply and reply.failures == 1, "a test that timed out did not fail the suite")
+check(not output:find("RERUN", 1, true), "a test that timed out played again:\n" .. output)
 
 if failures > 0 then
 	os.exit(1)

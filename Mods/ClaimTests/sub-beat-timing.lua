@@ -44,6 +44,11 @@ local WATCH = {
 	end,
 }
 
+-- The longest tick these tests allow (stallSeconds): a tick longer than 19 ms
+-- spans more than MAX_SPAN of music at tempo 8, and an idle machine's ticks
+-- here take up to about 10 ms.
+local STALL_SECONDS = 0.01
+
 -- Registers a test played on song. steps is a function of the beat interval
 -- returning the timeline's steps. Played at the default tempo unless tempo is
 -- given.
@@ -53,6 +58,7 @@ local function timingTest(name, song, prepare, steps, check, tempo)
 		levelGen = song.levelGen,
 		character = song.character,
 		tempo = tempo,
+		stallSeconds = STALL_SECONDS,
 		async = true,
 		timeoutTicks = 20000,
 		onLoad = function(_, finish)

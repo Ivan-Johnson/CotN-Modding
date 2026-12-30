@@ -166,7 +166,7 @@ ticks.
 * **Ticks** run about 1000 a second on an idle machine, and slow down on a
   loaded one: with every core busy, to about 680 a second on average, with
   single ticks stalling up to 80 ms. The Synchrony sandbox has no `os`
-  library, so a test has no wall clock to notice this by.
+  library, so raw time, below, is the only wall clock a test has.
 * **Music time** (`Music.getMusicTime`) is the song's raw playback time
   (`Music.getRawTime`) times the tempo, and raw time keeps to the wall clock
   however loaded the machine. The beatmap, the game's delays, and so the
@@ -179,9 +179,16 @@ ticks.
   tick counts for timeouts.
 * **A change shows at the end of a tick,** so a slow tick widens the
   `since` to `at` span `fixtures.timeline` records. At tempo 8 an 80 ms
-  stall spans 0.64 s of music; at `tempo = 1`, 0.08 s. A test that bounds such
-  a span plays at normal speed, or treats a span too wide to judge as a
-  measurement to take again.
+  stall spans 0.64 s of music; at `tempo = 1`, 0.08 s.
+* **An async test that fails after a tick stall plays again.** The
+  framework times each tick of a test in raw time, outside level loads, and
+  an async test that fails, but not by timing out, after a tick longer than
+  its `stallSeconds` (default 0.1 s) plays up to three times in all, each
+  rerun logged as a `RERUN` line. An idle machine's ticks take up to about
+  45 ms, and about 10 ms in `Mods/ClaimTests/sub-beat-timing.lua`, whose
+  tests set 0.01 s: a test that bounds a time to a tick or two sets a limit
+  under the stall that breaks it. Many `RERUN` lines in a run mean the
+  machine is loaded.
 * **The player's death stops the beatmap.** From then on it reads beat 0 at
   time 0, while the music plays on, so a wait for beats never ends. A player
   left idle on zone 2's first level dies about 20 s of music in at tempo 8,
