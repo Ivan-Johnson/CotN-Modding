@@ -750,8 +750,8 @@ Calls fn(beat, interval) on the first tick at or after `offset` seconds of
 music time from a beat (negative: before it), choosing the earliest beat whose
 target is at least `lead` seconds (default 0; negative allows a target in the
 past) from now. beat is that beat's music time and interval the seconds
-between beats. Music time moves every tick, so the call lands within about a
-millisecond of its target. A change of tempo (e.g. a tempo trap) is not
+between beats. Music time moves every tick, so the call lands within a tick of
+its target (testing.md, "Clocks"). A change of tempo (e.g. a tempo trap) is not
 followed.
 ]]
 local function atBeat(offset, fn, lead)

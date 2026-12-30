@@ -1,9 +1,12 @@
+local Beatmap = require "necro.audio.Beatmap"
+local Damage = require "necro.game.system.Damage"
 local Entities = require "system.game.Entities"
+local Music = require "necro.audio.Music"
 
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
 
--- Backs testing.md's "No-beat mode" section: no-beat mode runs two clocks.
+-- Backs testing.md's "Clocks" and "No-beat mode" sections.
 
 local player = fixtures.player
 local health = fixtures.health
@@ -112,3 +115,52 @@ noBeatTest("testingNoBeatTickWaitKeepsBombLit", function(_, finish)
 		end)
 	end)
 end)
+
+-- Music time is the song's raw playback time times the tempo, at tempo 8 and
+-- at normal speed, measured once the level's song has started.
+for _, tempo in ipairs({ 8, 1 }) do
+	testsApi.registerTest({
+		name = "testingMusicTimeIsRawTimeTimesTempo" .. tempo,
+		tempo = tempo,
+		async = true,
+		onLoad = function(_, finish)
+			testsApi.afterTicks(500, function()
+				local music = Music.getMusicTime()
+				local raw = Music.getRawTime()
+				testsApi.afterTicks(2000, function()
+					local ratio = (Music.getMusicTime() - music) / (Music.getRawTime() - raw)
+					testsApi.observe("ratio", string.format("%.4f", ratio))
+					assert(
+						math.abs(ratio / tempo - 1) < 0.005,
+						string.format("music time ran %.4f times raw time", ratio)
+					)
+					finish()
+				end)
+			end)
+		end,
+	})
+end
+
+-- Once the player dies, the beatmap reads beat 0 at time 0 while the music
+-- plays on.
+testsApi.registerTest({
+	name = "testingDeathStopsTheBeatmap",
+	async = true,
+	onLoad = function(_, finish)
+		testsApi.afterTicks(500, function()
+			assert(Beatmap.getPrimary():getCurrentBeat() > 0, "the beats advance while the player lives")
+			Damage.inflict({ victim = player(), damage = 100, type = Damage.Type.SELF_DESTRUCT })
+			local music = Music.getMusicTime()
+			testsApi.afterTicks(1000, function()
+				local beatmap = Beatmap.getPrimary()
+				assert(player() == nil or player().health.health == 0, "the player died")
+				assert(Music.getMusicTime() > music + 1, "the music plays on")
+				assert(
+					beatmap:getCurrentBeat() == 0 and beatmap:getNextBeatTime() == 0,
+					string.format("beat %d at %.3f", beatmap:getCurrentBeat(), beatmap:getNextBeatTime())
+				)
+				finish()
+			end)
+		end)
+	end,
+})

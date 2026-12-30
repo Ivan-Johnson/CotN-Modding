@@ -7,8 +7,8 @@ local Music = require "necro.audio.Music"
 local testsApi = require "TestFramework.api"
 
 -- Each test reads the beat's length in seconds of music from the beatmap and
--- checks the tempo in beats per minute. Music time is the song's own clock,
--- which the 8 times speed-up of a test played to the beat leaves unchanged.
+-- checks the tempo in beats per minute. Music time is the song's position,
+-- so a beat lasts as many seconds of it at any test tempo.
 
 -- Beats the tempo is averaged over: one beat measured alone can come out a
 -- few percent off.

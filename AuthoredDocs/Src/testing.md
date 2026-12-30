@@ -96,10 +96,9 @@ it as a regression test with real assertions.
   schema inside a test, where the schema is always built.
 * Results print as `PASS`, `FAIL`, `XFAIL` or `XPASS` lines to
   `NecroDancer.log`, each ending in how long the test took, e.g. `PASS name
-  (212 ticks)`. A tick is about a millisecond, but the Synchrony sandbox has no
-  `os` library, so there is no wall clock; ticks slow down on a loaded
-  machine. The completion line gives the suite's total in ticks, and
-  `nix run .#itj-impure-tests` adds the wall-clock seconds.
+  (212 ticks)`. The completion line gives the suite's total in ticks, and
+  `nix run .#itj-impure-tests` adds the wall-clock seconds. Ticks slow down
+  on a loaded machine: see "Clocks" below.
 * A helper that registers tests for its caller, as `fixtures.scene` does,
   tags them with `api.callerFile()` so `--files` selects them with the
   caller's file; a test with no tag runs in every file selection.
@@ -139,8 +138,8 @@ it as a regression test with real assertions.
   play a `fixtures.timeline`: it sends each input at a set offset from a
   beat, built on `api.atBeat`, `api.atMusicTime` and `api.send`, and
   records when each watched value changed, missed beats included. Music
-  time moves every tick, so an input lands within about a millisecond of
-  its target. The game, though, judges an input against its beatmap, which
+  time moves every tick, so an input lands within a tick of its target,
+  about a millisecond on an idle machine (see "Clocks"). The game, though, judges an input against its beatmap, which
   at times falls a beat or two behind the music; the timeline checks the
   beatmap before each input and starts over at a later beat when it is
   behind before the first. Before playing one, wait for the player's
@@ -156,6 +155,38 @@ it as a regression test with real assertions.
   handler within the same event and order key, set `sequence` on the test's
   handler, not the mod's. Timing that exists only to make an assertion
   observable belongs in the test, not in the production mod.
+
+## Clocks
+
+Music time is the clock to time a test by: ticks slow and stall on a
+loaded machine, and music time does not. A test that passes on an idle
+machine and fails on a busy one usually counts or bounds something in
+ticks.
+
+* **Ticks** run about 1000 a second on an idle machine, and slow down on a
+  loaded one: with every core busy, to about 680 a second on average, with
+  single ticks stalling up to 80 ms. The Synchrony sandbox has no `os`
+  library, so a test has no wall clock to notice this by.
+* **Music time** (`Music.getMusicTime`) is the song's raw playback time
+  (`Music.getRawTime`) times the tempo, and raw time keeps to the wall clock
+  however loaded the machine. The beatmap, the game's delays, and so the
+  enemies' turns follow music time.
+* **A wait counted in ticks** covers more music on a loaded machine, and
+  more still as a level loads, when ticks run slowest: at tempo 8 the first
+  1000 ticks of a level span about 16 s of music when idle and 24 s when
+  busy, with as many more enemy turns. Count a wait that must end before something
+  happens in the game in music time (`api.atMusicTime`) or in beats; keep
+  tick counts for timeouts.
+* **A change shows at the end of a tick,** so a slow tick widens the
+  `since` to `at` span `fixtures.timeline` records. At tempo 8 an 80 ms
+  stall spans 0.64 s of music; at `tempo = 1`, 0.08 s. A test that bounds such
+  a span plays at normal speed, or treats a span too wide to judge as a
+  measurement to take again.
+* **The player's death stops the beatmap.** From then on it reads beat 0 at
+  time 0, while the music plays on, so a wait for beats never ends. A player
+  left idle on zone 2's first level dies about 20 s of music in at tempo 8,
+  which is 2.5 s of wall time and fewer ticks on a loaded machine; a test that waits for beats there keeps the
+  player alive.
 
 ## No-beat mode
 
