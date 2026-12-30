@@ -1,7 +1,6 @@
 local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
 local Inventory = require "necro.game.item.Inventory"
-local Music = require "necro.audio.Music"
 local Object = require "necro.game.object.Object"
 local Tile = require "necro.game.tile.Tile"
 local Turn = require "necro.cycles.Turn"
@@ -357,17 +356,17 @@ local function tempoTest(name, trapType, factor)
 			within = 30000,
 			what = "the music returns to normal speed",
 			waitFor = function(state)
-				local pitch = Music.getEffectivePitch()
-				if math.abs(pitch - 1) > math.abs(state.extreme - 1) then
-					state.extreme = pitch
+				local speed = fixtures.musicSpeed()
+				if math.abs(speed - 1) > math.abs(state.extreme - 1) then
+					state.extreme = speed
 				end
-				return pitch == 1 and state.extreme ~= 1
+				return speed == 1 and state.extreme ~= 1
 			end,
 		},
 		function(state)
 			local message = string.format("the music peaked at %.3f, expected %.3f", state.extreme, factor)
 			assert(math.abs(state.extreme - factor) < 0.001, message)
-			assert(Music.getEffectivePitch() == 1, "the music is back to normal speed")
+			assert(fixtures.musicSpeed() == 1, "the music is back to normal speed")
 		end,
 	}, true)
 end

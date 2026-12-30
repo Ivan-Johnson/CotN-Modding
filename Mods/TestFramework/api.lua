@@ -838,7 +838,8 @@ local DEFAULT_TEMPO = 8
 
 -- Speeds a beat-mode test up to its tempo. Called as its level loads: added
 -- 3 ticks later, after the empty level settles, tempoDefaultsToEight found
--- the music's pitch above 8 in 5 of 8 runs.
+-- the music's pitch above 8 in 5 of 8 runs, the game catching the music up
+-- with the audio clock.
 local function applyTempo(test)
 	local tempo = test.tempo or DEFAULT_TEMPO
 	if not test.noBeat and tempo ~= 1 then

@@ -342,27 +342,42 @@ slowTimelineTest({
 	end,
 })
 
--- One 80 ms tick during the fuse spans at least 80 ms of raw time, times the
--- tempo in music, and the trap strikes on the tick after it.
+-- One long tick during the fuse spans at least LONG_TICK_SECONDS of raw
+-- time, times the tempo in music, and the trap strikes on the tick after it.
+-- The long tick is timed from the first tick that sees the player on the
+-- trap, so that it straddles the strike FUSE_SECONDS of music after the
+-- landing: its middle is at the strike, or, when it lasts longer than twice
+-- the fuse, it runs on that tick. Timed from the press instead, a slow tick
+-- before the landing could put it before the landing, and the fuse after it.
+local LONG_TICK_SECONDS = 0.08
+local FUSE_SECONDS = 0.2
+local function spinOnceLanded(tempo)
+	return function()
+		local function poll()
+			if player().position.x ~= 1 then
+				testsApi.afterTicks(1, poll)
+				return
+			end
+			local start = math.max(0, FUSE_SECONDS - LONG_TICK_SECONDS * tempo / 2)
+			testsApi.atMusicTime(Music.getMusicTime() + start, function()
+				spinFor(LONG_TICK_SECONDS * 1000)
+			end)
+		end
+		poll()
+	end
+end
 for _, tempo in ipairs({ TEMPO, 1 }) do
 	slowTimelineTest({
 		name = "testingOneLongTickWidensTheSpanTempo" .. tempo,
 		tempo = tempo,
 		prepare = spikes,
 		seconds = 1,
-		extra = {
-			{
-				0.15,
-				function()
-					spinFor(80)
-				end,
-			},
-		},
+		extra = { { 0, spinOnceLanded(tempo) } },
 		check = function(events)
 			local _, struck = assertFuse(events)
 			local span = struck.at - struck.since
 			testsApi.observe("span", string.format("%.3f", span))
-			assert(span >= 0.08 * tempo, string.format("the strike's span was %.3f s", span))
+			assert(span >= LONG_TICK_SECONDS * tempo, string.format("the strike's span was %.3f s", span))
 		end,
 	})
 end

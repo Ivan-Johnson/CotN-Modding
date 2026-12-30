@@ -8,6 +8,7 @@ local Music = require "necro.audio.Music"
 local Object = require "necro.game.object.Object"
 local Player = require "necro.game.character.Player"
 local Tile = require "necro.game.tile.Tile"
+local TimeScale = require "necro.audio.TimeScale"
 local testsApi = require "TestFramework.api"
 
 --[[
@@ -102,6 +103,15 @@ local function spawn(typeName, x, y)
 		entity.spawnInvincibility.active = false
 	end
 	return entity
+end
+
+-- The music's speed as its tempo regions set it: a test's tempo, a tempo
+-- trap. Music.getEffectivePitch adds the game's own corrections, which keep
+-- the music in step with the audio clock and can hold the pitch up to about
+-- 1% off for many seconds.
+local function musicSpeed()
+	local _, scale = TimeScale.getTimeAndScale(Music.getRawTime())
+	return scale
 end
 
 local function health()
@@ -540,6 +550,7 @@ local M = {
 	itemsAt = itemsAt,
 	itemsNear = itemsNear,
 	movePlayer = movePlayer,
+	musicSpeed = musicSpeed,
 	openArena = openArena,
 	player = player,
 	priceTag = priceTag,

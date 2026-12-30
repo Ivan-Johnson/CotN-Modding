@@ -178,7 +178,12 @@ ticks.
 * **Music time** (`Music.getMusicTime`) is the song's raw playback time
   (`Music.getRawTime`) times the tempo, and raw time keeps to the wall
   clock, however slow the ticks. The beatmap, the game's delays, and so the
-  enemies' turns follow music time.
+  enemies' turns follow music time. The tempo, as the test's `tempo` and
+  tempo traps set it, is `fixtures.musicSpeed()`, exactly 1 at normal speed.
+  `Music.getEffectivePitch` adds the game's corrections that keep the music
+  in step with the audio clock, which at times hold it up to about 1% off
+  for many seconds, so a test compares the tempo, not the pitch, with an
+  exact value.
 * **The game's delays keep their length** however slow the ticks, and land
   within a few ticks of when they are due: a trap's fuse lasts 0.2 s of
   music, and the stairs' descent 0.2 s of raw time and 0.4 s of music,

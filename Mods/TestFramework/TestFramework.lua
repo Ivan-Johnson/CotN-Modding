@@ -1,10 +1,10 @@
 local Boss = require "necro.game.level.Boss"
 local CurrentLevel = require "necro.game.level.CurrentLevel"
 local Entities = require "system.game.Entities"
+local Music = require "necro.audio.Music"
 local ExtraMode = require "necro.game.data.modifier.ExtraMode"
 local GameSession = require "necro.client.GameSession"
 local Map = require "necro.game.object.Map"
-local Music = require "necro.audio.Music"
 local Object = require "necro.game.object.Object"
 local Tile = require "necro.game.tile.Tile"
 local Timer = require "system.utils.Timer"
@@ -598,8 +598,18 @@ api.registerTest({
 	end,
 })
 
--- Spawns a Slime3, which moves once per beat, and passes done the music's
--- speed and the moves the slime made in the given ticks.
+-- Asserts that the test's tempo set the music's speed to expected, and that
+-- the music plays at about that speed: within 2%, since the game's own
+-- corrections hold the pitch up to about 1% off (fixtures.musicSpeed).
+local function assertSpeed(expected)
+	local speed = fixtures.musicSpeed()
+	assert(speed == expected, string.format("the tempo is %s, not %s", tostring(speed), tostring(expected)))
+	local pitch = Music.getEffectivePitch()
+	assert(math.abs(pitch / expected - 1) < 0.02, "the music plays at " .. pitch .. " times its speed")
+end
+
+-- Spawns a Slime3, which moves once per beat, and passes done the moves the
+-- slime made in the given ticks.
 local function slimeMoves(ticks, done)
 	fixtures.openArena(6)
 	local slime = fixtures.spawn("Slime3", 3, 3)
@@ -617,7 +627,7 @@ local function slimeMoves(ticks, done)
 		if ticksLeft > 0 then
 			api.afterTicks(1, sample)
 		else
-			done(Music.getEffectivePitch(), moves)
+			done(moves)
 		end
 	end
 	sample()
@@ -629,9 +639,9 @@ api.registerTest({
 	name = "tempoDefaultsToEight",
 	async = true,
 	onLoad = function(_, finish)
-		slimeMoves(1000, function(pitch, moves)
+		slimeMoves(1000, function(moves)
 			api.observe("moves", moves)
-			assert(pitch == 8, "the music plays at " .. pitch .. " times its speed")
+			assertSpeed(8)
 			assert(moves >= 8, "the slime moved only " .. moves .. " times")
 			finish()
 		end)
@@ -644,9 +654,9 @@ api.registerTest({
 	tempo = 1,
 	async = true,
 	onLoad = function(_, finish)
-		slimeMoves(1000, function(pitch, moves)
+		slimeMoves(1000, function(moves)
 			api.observe("moves", moves)
-			assert(pitch == 1, "the music plays at " .. pitch .. " times its speed")
+			assertSpeed(1)
 			assert(moves <= 3, "the slime moved " .. moves .. " times")
 			finish()
 		end)
@@ -660,8 +670,7 @@ api.registerTest({
 	async = true,
 	onLoad = function(_, finish)
 		api.afterTicks(100, function()
-			local pitch = Music.getEffectivePitch()
-			assert(pitch == 1, "the music plays at " .. pitch .. " times its speed")
+			assertSpeed(1)
 			finish()
 		end)
 	end,
