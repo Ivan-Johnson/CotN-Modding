@@ -117,7 +117,9 @@
 
                         apps.${system} = merged.apps;
 
-                        # Read by run-containerized on the host; see Mods/flake-module.nix.
-                        inherit (mods) sandboxBinds;
+                        lib = {
+                                # Read by run-containerized on the host; see Mods/flake-module.nix.
+                                inherit (mods) sandboxBinds;
+                        };
                 };
 }
