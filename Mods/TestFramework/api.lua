@@ -701,7 +701,11 @@ event.tick.add("TestFrameworkTimers", { order = "invokeLater" }, function()
 	end
 	timers = waiting
 	for _, timer in ipairs(due) do
-		guarded(timer.fn)
+		-- A timer due in the tick its test finished is dropped too: run, it
+		-- could set a timer of its own, which would belong to the next test.
+		if not (timer.test and timer.test.finished) then
+			guarded(timer.fn)
+		end
 	end
 end)
 

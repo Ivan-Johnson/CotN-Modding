@@ -62,6 +62,26 @@ api.registerTest({
 	end,
 })
 
+-- A timer due in the tick its test finishes never runs, so a chain of
+-- timers ends with its test; the second test checks the first's.
+local timerOutlivedItsTest = false
+api.registerTest({
+	name = "timersEndWithTheirTest",
+	async = true,
+	onLoad = function(_, finish)
+		api.afterTicks(1, finish)
+		api.afterTicks(1, function()
+			timerOutlivedItsTest = true
+		end)
+	end,
+})
+api.registerTest({
+	name = "timersEndWithTheirTestChecked",
+	onLoad = function()
+		assert(not timerOutlivedItsTest, "a timer ran in the tick its test finished")
+	end,
+})
+
 -- Exercises observe(): the entrypoint's output must show this value next to
 -- the PASS line. Also the quickest named test to run alone. The empty level
 -- comes from a fixed run seed too.
