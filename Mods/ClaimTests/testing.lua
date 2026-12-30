@@ -2,6 +2,8 @@ local Beatmap = require "necro.audio.Beatmap"
 local Damage = require "necro.game.system.Damage"
 local Entities = require "system.game.Entities"
 local Music = require "necro.audio.Music"
+local Tile = require "necro.game.tile.Tile"
+local Timer = require "system.utils.Timer"
 
 local testsApi = require "TestFramework.api"
 local fixtures = require "TestFramework.fixtures"
@@ -116,27 +118,279 @@ noBeatTest("testingNoBeatTickWaitKeepsBombLit", function(_, finish)
 	end)
 end)
 
--- Music time is the song's raw playback time times the tempo, at tempo 8 and
--- at normal speed, measured once the level's song has started.
-for _, tempo in ipairs({ 8, 1 }) do
+-- Spins in the calling tick until ms of wall time have passed.
+local function spinFor(ms)
+	local start = Timer.getGlobalTime()
+	while Timer.getGlobalTime() - start < ms / 1000 do
+	end
+end
+
+-- Makes every tick from now on last at least ms longer, as a loaded machine
+-- does, until stop() or the end of the test. widest() is the most music time
+-- seen to pass from one tick to the next.
+local function slowEveryTick(ms)
+	local stopped = false
+	local last = Music.getMusicTime()
+	local widestStep = 0
+	local function spin()
+		if stopped then
+			return
+		end
+		local now = Music.getMusicTime()
+		widestStep = math.max(widestStep, now - last)
+		last = now
+		spinFor(ms)
+		testsApi.afterTicks(1, spin)
+	end
+	spin()
+	local function stop()
+		stopped = true
+	end
+	local function widest()
+		return widestStep
+	end
+	return stop, widest
+end
+
+-- Ms of wall time a test with slow ticks spends in each, under the default
+-- stallSeconds, so that its own ticks are no tick stalls.
+local SLOW_TICK_MS = 20
+local TEMPO = 8
+
+-- Measures the clocks over a second of raw time, once the level's song has
+-- started, with each tick slowed by ms, then calls
+-- check({ ticks, raw, music, wall }, finish) with how far each moved.
+local function clocksTest(name, tempo, ms, check)
 	testsApi.registerTest({
-		name = "testingMusicTimeIsRawTimeTimesTempo" .. tempo,
+		name = name,
 		tempo = tempo,
 		async = true,
 		onLoad = function(_, finish)
 			testsApi.afterTicks(500, function()
-				local music = Music.getMusicTime()
+				local stop = slowEveryTick(ms)
+				local wall = Timer.getGlobalTime()
 				local raw = Music.getRawTime()
-				testsApi.afterTicks(2000, function()
-					local ratio = (Music.getMusicTime() - music) / (Music.getRawTime() - raw)
-					testsApi.observe("ratio", string.format("%.4f", ratio))
-					assert(
-						math.abs(ratio / tempo - 1) < 0.005,
-						string.format("music time ran %.4f times raw time", ratio)
-					)
-					finish()
-				end)
+				local music = Music.getMusicTime()
+				local ticks = 0
+				local function poll()
+					ticks = ticks + 1
+					if Music.getRawTime() - raw < 1 then
+						testsApi.afterTicks(1, poll)
+						return
+					end
+					stop()
+					check({
+						ticks = ticks,
+						raw = Music.getRawTime() - raw,
+						music = Music.getMusicTime() - music,
+						wall = Timer.getGlobalTime() - wall,
+					}, finish)
+				end
+				testsApi.afterTicks(1, poll)
 			end)
+		end,
+	})
+end
+
+-- Music time is the song's raw playback time times the tempo, at tempo 8 and
+-- at normal speed, however slow the ticks.
+for _, tempo in ipairs({ TEMPO, 1 }) do
+	for _, ticks in ipairs({ { suffix = "", ms = 0 }, { suffix = "SlowTicks", ms = SLOW_TICK_MS } }) do
+		local name = "testingMusicTimeIsRawTimeTimesTempo" .. tempo .. ticks.suffix
+		clocksTest(name, tempo, ticks.ms, function(moved, finish)
+			local ratio = moved.music / moved.raw
+			testsApi.observe("ratio", string.format("%.4f", ratio))
+			assert(math.abs(ratio / tempo - 1) < 0.005, string.format("music time ran %.4f times raw time", ratio))
+			finish()
+		end)
+	end
+end
+
+-- Raw time keeps to the wall clock, however slow the ticks.
+clocksTest("testingRawTimeKeepsToTheWallClockSlowTicks", TEMPO, SLOW_TICK_MS, function(moved, finish)
+	local ratio = moved.raw / moved.wall
+	assert(math.abs(ratio - 1) < 0.005, string.format("raw time ran %.4f times the wall clock", ratio))
+	finish()
+end)
+
+-- A tick lasts at least as long as the mod code in it. How much longer
+-- depends on the machine.
+clocksTest("testingTickLastsAsLongAsItsModCode", TEMPO, SLOW_TICK_MS, function(moved, finish)
+	local rate = moved.ticks / moved.raw
+	testsApi.observe("ticksPerSecond", string.format("%.1f", rate))
+	assert(rate <= 1000 / SLOW_TICK_MS, string.format("%.1f ticks a second", rate))
+	finish()
+end)
+
+-- Within a tick, raw time moves on with the wall clock, and music time holds.
+testsApi.registerTest({
+	name = "testingMusicTimeHoldsWithinATick",
+	async = true,
+	onLoad = function(_, finish)
+		testsApi.afterTicks(500, function()
+			local raw = Music.getRawTime()
+			local music = Music.getMusicTime()
+			spinFor(SLOW_TICK_MS)
+			local rawMoved = Music.getRawTime() - raw
+			assert(rawMoved > 0.9 * SLOW_TICK_MS / 1000, string.format("raw time moved %.4f s", rawMoved))
+			assert(Music.getMusicTime() == music, "music time held")
+			finish()
+		end)
+	end,
+})
+
+-- A wait counted in ticks covers at least the ticks' length in raw time,
+-- times the tempo in music.
+testsApi.registerTest({
+	name = "testingTickWaitCoversMoreMusicWhenSlow",
+	tempo = TEMPO,
+	async = true,
+	onLoad = function(_, finish)
+		testsApi.afterTicks(500, function()
+			local stop = slowEveryTick(SLOW_TICK_MS)
+			local start = Music.getMusicTime()
+			testsApi.afterTicks(100, function()
+				stop()
+				local covered = Music.getMusicTime() - start
+				testsApi.observe("covered", string.format("%.3f", covered))
+				local least = 100 * SLOW_TICK_MS / 1000 * TEMPO
+				assert(covered >= least, string.format("100 slow ticks covered %.3f s", covered))
+				finish()
+			end)
+		end)
+	end,
+})
+
+local eventsOf = fixtures.eventsOf
+
+local WATCH = {
+	health = fixtures.health,
+	x = function()
+		return player().position.x
+	end,
+}
+
+--[[
+Registers a test that plays a fixtures.timeline on an open arena, after
+test.prepare(): it steps "right" onto (1,0), 0.4 of a beat before the beat,
+then plays test.extra's steps, each { seconds after that press, action }, and
+records for test.seconds of music from the beat. Each tick is slowed by
+test.slowMs. Then it calls test.check(events, lastAt, widest), with widest
+the most music time seen to pass from one tick to the next.
+]]
+local function slowTimelineTest(test)
+	testsApi.registerTest({
+		name = test.name,
+		tempo = test.tempo,
+		async = true,
+		timeoutTicks = 20000,
+		onLoad = function(_, finish)
+			fixtures.openArena(6)
+			test.prepare()
+			local stop, widest = slowEveryTick(test.slowMs or 0)
+			fixtures.timeline(function(i)
+				local press = -0.4 * i
+				local steps = { { press, "right" } }
+				for _, step in ipairs(test.extra or {}) do
+					steps[#steps + 1] = { press + step[1], step[2] }
+				end
+				return steps
+			end, WATCH, test.seconds, function(events, lastAt)
+				stop()
+				test.check(events, lastAt, widest())
+				finish()
+			end)
+		end,
+	})
+end
+
+local function spikes()
+	fixtures.spawn("SpikeTrap", 1, 0)
+end
+
+-- The landing and the strike, asserting that the spikes struck 0.2 s of music
+-- after the landing, give or take a tick either side. Slow ticks widen that
+-- bracket, but a fuse counted in ticks or in raw time would still miss it.
+local function assertFuse(events)
+	local landed = eventsOf(events, "x")[1]
+	local struck = eventsOf(events, "health")[1]
+	assert(landed and struck, "the spikes struck")
+	local shortest = struck.since - landed.at
+	local longest = struck.at - landed.since
+	assert(
+		shortest < 0.22 and longest > 0.18,
+		string.format("the spikes struck %.3f to %.3f s after landing", shortest, longest)
+	)
+	return landed, struck
+end
+
+-- A trap's fuse keeps its length in music time when every tick is slow, and
+-- each change's span widens by at least a tick's length.
+slowTimelineTest({
+	name = "testingSlowTicksKeepTheFuse",
+	tempo = TEMPO,
+	slowMs = SLOW_TICK_MS,
+	prepare = spikes,
+	seconds = 1,
+	check = function(events)
+		local landed, struck = assertFuse(events)
+		local tick = SLOW_TICK_MS / 1000 * TEMPO
+		for _, change in ipairs({ landed, struck }) do
+			local span = change.at - change.since
+			assert(span >= tick, string.format("a %.3f s span, under a tick's %.3f s", span, tick))
+		end
+	end,
+})
+
+-- One 80 ms tick during the fuse spans at least 80 ms of raw time, times the
+-- tempo in music, and the trap strikes on the tick after it.
+for _, tempo in ipairs({ TEMPO, 1 }) do
+	slowTimelineTest({
+		name = "testingOneLongTickWidensTheSpanTempo" .. tempo,
+		tempo = tempo,
+		prepare = spikes,
+		seconds = 1,
+		extra = {
+			{
+				0.15,
+				function()
+					spinFor(80)
+				end,
+			},
+		},
+		check = function(events)
+			local _, struck = assertFuse(events)
+			local span = struck.at - struck.since
+			testsApi.observe("span", string.format("%.3f", span))
+			assert(span >= 0.08 * tempo, string.format("the strike's span was %.3f s", span))
+		end,
+	})
+end
+
+-- The stairs' descent lasts 0.2 s of raw time and 0.4 s of music when every
+-- tick is slow: 2.0 s of music at tempo 8, and 0.6 s at normal speed. It
+-- varies by a few hundredths of a second at normal speed
+-- (sub-beat-timing.lua), and ends within a few ticks of when it is due.
+for _, tempo in ipairs({ TEMPO, 1 }) do
+	local descent = 0.2 * tempo + 0.4
+	slowTimelineTest({
+		name = "testingSlowTicksKeepTheDescentTempo" .. tempo,
+		tempo = tempo,
+		slowMs = SLOW_TICK_MS,
+		prepare = function()
+			Tile.setType(1, 0, "Stairs")
+		end,
+		seconds = descent + 1,
+		check = function(events, lastAt, widest)
+			assert(eventsOf(events, "level")[1], "the stairs took the player down")
+			local landed = eventsOf(events, "x")[1]
+			local shortest = lastAt - landed.at
+			local longest = lastAt - landed.since
+			testsApi.observe("descent", string.format("%.3f to %.3f", shortest, longest))
+			assert(
+				shortest > descent - 0.05 - widest and longest < descent + 0.07 + 3 * widest,
+				string.format("the level ended %.3f to %.3f s after the step, %.3f s a tick", shortest, longest, widest)
+			)
 		end,
 	})
 end

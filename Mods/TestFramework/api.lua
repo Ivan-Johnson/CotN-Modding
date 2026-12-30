@@ -31,8 +31,8 @@ need this mod installed too.
 local EMPTY_RUN_SEED = 20240101
 
 -- Ticks since the suite loaded, counted by the TestFrameworkTimers handler.
--- The Synchrony sandbox has no os library (os.clock and os.time are missing),
--- so durations are in ticks, which run over 1000 a second.
+-- Test durations are in ticks, which run over 1000 a second on an idle
+-- machine and slow down on a loaded one (testing.md, "Clocks").
 local tickCount = 0
 
 -- Prints a PASS/FAIL/XFAIL/XPASS line, which

@@ -269,11 +269,13 @@ times it falls a beat or two behind the music for a while, and an input then
 counts for a beat long gone. So each input step first checks that the
 beatmap has kept up; if not, before the first step the timeline starts
 over at a later beat, and after it the test fails.
+
+Before all that, it waits out the invincibility and the rhythm leniency a
+level starts with, so that it can be called from onLoad.
 ]]
 local TIMELINE_ATTEMPTS = 5
 
-local function timeline(steps, watch, seconds, done, attempt)
-	attempt = attempt or 1
+local function playTimeline(steps, watch, seconds, done, attempt)
 	testsApi.atBeat(-1, function(beat, interval)
 		local events = {}
 		local plan = steps(interval)
@@ -319,7 +321,7 @@ local function timeline(steps, watch, seconds, done, attempt)
 						))
 						abandoned = true
 						onMissedBeat = nil
-						timeline(steps, watch, seconds, done, attempt + 1)
+						playTimeline(steps, watch, seconds, done, attempt + 1)
 						return
 					end
 					assert(
@@ -363,6 +365,20 @@ local function timeline(steps, watch, seconds, done, attempt)
 		end
 		poll()
 	end, 0.1)
+end
+
+-- The game sets the invincibility a tick after onLoad, so this first waits
+-- 10 ticks.
+local function timeline(steps, watch, seconds, done)
+	local function start()
+		local entity = player()
+		if entity.invincibility.remainingTurns > 0 or entity.rhythmLeniency.remainingTurns > 0 then
+			testsApi.afterTicks(10, start)
+			return
+		end
+		playTimeline(steps, watch, seconds, done, 1)
+	end
+	testsApi.afterTicks(10, start)
 end
 
 -- The events of a timeline with the given key, in order.

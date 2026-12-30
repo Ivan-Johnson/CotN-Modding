@@ -68,22 +68,10 @@ local function timingTest(name, song, prepare, steps, check, tempo)
 			if prepare then
 				prepare()
 			end
-			-- Waits out the invincibility and the rhythm leniency a level starts
-			-- with; the invincibility is set a tick after onLoad.
-			local function settled()
-				return player().invincibility.remainingTurns == 0 and player().rhythmLeniency.remainingTurns == 0
-			end
-			local function start()
-				if not settled() then
-					testsApi.afterTicks(10, start)
-					return
-				end
-				fixtures.timeline(steps, WATCH, 3, function(events, lastAt)
-					check(events, lastAt)
-					finish()
-				end)
-			end
-			testsApi.afterTicks(10, start)
+			fixtures.timeline(steps, WATCH, 3, function(events, lastAt)
+				check(events, lastAt)
+				finish()
+			end)
 		end,
 	})
 end

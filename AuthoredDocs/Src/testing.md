@@ -142,11 +142,11 @@ it as a regression test with real assertions.
   about a millisecond on an idle machine (see "Clocks"). The game, though, judges an input against its beatmap, which
   at times falls a beat or two behind the music; the timeline checks the
   beatmap before each input and starts over at a later beat when it is
-  behind before the first. Before playing one, wait for the player's
-  `rhythmLeniency.remainingTurns` to reach 0, as well as its invincibility.
+  behind before the first. It starts once the invincibility and the rhythm
+  leniency a level starts with have run out.
   The game's delays, such as a trap's fuse, speed up with the music, so a
   timeline plays at the default tempo; the stairs' descent only partly
-  does, so a test of how long it lasts needs `tempo = 1`.
+  does (see "Clocks"), so a test of how long it lasts needs `tempo = 1`.
   `Mods/ClaimTests/sub-beat-timing.lua` is a worked example.
   Name such tests with letters, digits and `_` only: the runner reads a
   test's name up to the first other character, so names that differ only
@@ -163,23 +163,36 @@ loaded machine, and music time does not. A test that passes on an idle
 machine and fails on a busy one usually counts or bounds something in
 ticks.
 
-* **Ticks** run about 1000 a second on an idle machine, and slow down on a
-  loaded one: with every core busy, to about 680 a second on average, with
-  single ticks stalling up to 80 ms. The Synchrony sandbox has no `os`
-  library, so raw time, below, is the only wall clock a test has.
+* **Ticks** run over 1000 a second on an idle machine. A tick runs every
+  handler in it to the end, so a tick lasts at least as long as the mod code
+  it runs: a mod that spends 20 ms in every tick holds the game under 50
+  ticks a second. A loaded machine slows ticks too: with every core busy, to
+  about 680 a second on average, with single ticks stalling up to 80 ms.
+  Those figures belong to the host, so no test pins them; to test what slow
+  ticks do, spin in each tick until the wall clock has moved on, as
+  `slowEveryTick` in `Mods/ClaimTests/testing.lua` does.
+* **The wall clock** is `Timer.getGlobalTime` (`system.utils.Timer`), in
+  seconds; the Synchrony sandbox has no `os` library. It and raw time are
+  read live, so they move on within a tick, while music time is set once a
+  tick and holds still within it.
 * **Music time** (`Music.getMusicTime`) is the song's raw playback time
-  (`Music.getRawTime`) times the tempo, and raw time keeps to the wall clock
-  however loaded the machine. The beatmap, the game's delays, and so the
+  (`Music.getRawTime`) times the tempo, and raw time keeps to the wall
+  clock, however slow the ticks. The beatmap, the game's delays, and so the
   enemies' turns follow music time.
-* **A wait counted in ticks** covers more music on a loaded machine, and
-  more still as a level loads, when ticks run slowest: at tempo 8 the first
+* **The game's delays keep their length** however slow the ticks, and land
+  within a few ticks of when they are due: a trap's fuse lasts 0.2 s of
+  music, and the stairs' descent 0.2 s of raw time and 0.4 s of music,
+  which is 2.0 s of music at tempo 8.
+* **A wait counted in ticks** covers more music when ticks are slow, at
+  least their length in raw time times the tempo, and more still as a level
+  loads, when ticks run slowest: at tempo 8 the first
   1000 ticks of a level span about 16 s of music when idle and 24 s when
   busy, with as many more enemy turns. Count a wait that must end before something
   happens in the game in music time (`api.atMusicTime`) or in beats; keep
   tick counts for timeouts.
 * **A change shows at the end of a tick,** so a slow tick widens the
   `since` to `at` span `fixtures.timeline` records. At tempo 8 an 80 ms
-  stall spans 0.64 s of music; at `tempo = 1`, 0.08 s.
+  tick spans at least 0.64 s of music; at `tempo = 1`, 0.08 s.
 * **An async test that fails after a tick stall plays again.** The
   framework times each tick of a test in raw time, outside level loads, and
   an async test that fails, but not by timing out, after a tick longer than
