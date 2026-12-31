@@ -445,6 +445,11 @@ in
         # Steam login without changing it. Over it, the log and the whole Proton
         # prefix are read-only (e.g. for replays), and the mods dir is read-write, so
         # installs reach the host's game.
+        #
+        # Steam decrypts that login only on the host's machine ID, derived partly from
+        # the NICs' MACs: /sys/class/net links into /sys/devices, which holds each
+        # NIC's `address`. It also reads /dev/disk/by-id, which can't be bound here:
+        # run-containerized mounts a fresh /dev after these binds.
         sandboxBinds = [
                 {
                         kind = "cow";
@@ -461,6 +466,14 @@ in
                 {
                         kind = "rw";
                         path = "~/${cotnLocalModsDir}";
+                }
+                {
+                        kind = "ro";
+                        path = "/sys/class/net";
+                }
+                {
+                        kind = "ro";
+                        path = "/sys/devices";
                 }
         ];
 
